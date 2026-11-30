@@ -152,10 +152,6 @@ button{font:inherit;color:inherit}
       <button class="nav" data-view="gang-documents">Gang Documents</button>
     </div>
 
-    <button class="nav" data-view="leaderboard">
-      <svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H4v1a3 3 0 003 3"/><path d="M16 6h4v1a3 3 0 01-3 3"/><path d="M12 13v4"/><path d="M8 20h8"/><path d="M10 17h4"/></svg><span class="t">Leaderboard</span>
-    </button>
-
     <button class="nav" id="gangsBtn" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.7 0 4.5 1.8 4.5 4.5"/></svg><span class="t">Gangs</span>
       <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
@@ -165,21 +161,23 @@ button{font:inherit;color:inherit}
       <button class="nav" data-view="tier-2">Tier 2 Gangs</button>
       <button class="nav" data-view="tier-3">Tier 3 Gangs</button>
 
-      <button class="nav" data-view="cartels" data-type aria-expanded="false"><span class="t">Cartels</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="sub" id="sub-cartels" hidden></div>
-
-      <button class="nav" data-view="militia" data-type aria-expanded="false"><span class="t">Militia</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="sub" id="sub-militia" hidden></div>
-
-      <button class="nav" data-view="motorcycle-clubs" data-type aria-expanded="false"><span class="t">Motorcycle Clubs</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="sub" id="sub-motorcycle-clubs" hidden></div>
-
-      <button class="nav" data-view="street-gang" data-type aria-expanded="false"><span class="t">Street Gang</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="sub" id="sub-street-gang" hidden></div>
-
-      <button class="nav" data-view="criminal-org" data-type aria-expanded="false"><span class="t">Criminal Org</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="sub" id="sub-criminal-org" hidden></div>
     </div>
+
+    <div class="sec">GANG TYPES</div>
+    <button class="nav" data-view="cartels" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Cartels</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="sub" id="sub-cartels" hidden></div>
+
+    <button class="nav" data-view="militia" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Militia</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="sub" id="sub-militia" hidden></div>
+
+    <button class="nav" data-view="motorcycle-clubs" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Motorcycle Clubs</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="sub" id="sub-motorcycle-clubs" hidden></div>
+
+    <button class="nav" data-view="street-gang" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Street Gang</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="sub" id="sub-street-gang" hidden></div>
+
+    <button class="nav" data-view="criminal-org" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Criminal Org</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="sub" id="sub-criminal-org" hidden></div>
   </aside>
 
   <div class="main">
@@ -348,7 +346,7 @@ function sorted(list){
 function lbCard(list, sub, showGroup){
   var c = el("section", "card");
   var h = el("div", "head");
-  h.appendChild(el("span", null, "LEADERBOARD"));
+  h.appendChild(el("span", null, "GANGS"));
   h.appendChild(el("span", null, sub));
   c.appendChild(h);
   var th = el("div", "lb-row lb-th");
@@ -412,12 +410,6 @@ function renderPage(view, g){
     bar.appendChild(add);
     body.appendChild(bar);
     body.appendChild(lbCard(gangs.filter(function(x){ return x.group === view; }), GROUPS[view].label.toUpperCase(), false));
-    return;
-  }
-
-  if (view === "leaderboard") {
-    title.textContent = "Leaderboard";
-    body.appendChild(lbCard(gangs, "ALL GANGS", true));
     return;
   }
 
