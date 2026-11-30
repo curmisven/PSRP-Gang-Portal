@@ -358,10 +358,15 @@ var ERRORS = {
 /* ---------- state ---------- */
 var me = null;
 var gangs = [];
+var dir = [];
 var currentView = "home";
 
 function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
 function upsert(g){
+  var d = { id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours };
+  var found = false;
+  for (var j = 0; j < dir.length; j++) if (dir[j].id === g.id) { dir[j] = d; found = true; }
+  if (!found) dir.push(d);
   for (var i = 0; i < gangs.length; i++) if (gangs[i].id === g.id) { gangs[i] = g; return; }
   gangs.push(g);
 }
@@ -421,14 +426,13 @@ function gangNav(g){
   return b;
 }
 function renderSidebar(){
-  show("gangsWrap", me.canViewAll);
-  show("typesWrap", me.canViewAll);
+  show("gangsWrap", true);
+  show("typesWrap", true);
   show("createWrap", me.canCreate);
   show("myWrap", !me.canViewAll && gangs.length > 0);
   TYPE_IDS.forEach(function(t){
     var box = document.getElementById("sub-" + t);
     box.textContent = "";
-    if (!me.canViewAll) return;
     gangs.filter(function(g){ return g.type === t; }).sort(byName).forEach(function(g){ box.appendChild(gangNav(g)); });
   });
   var my = document.getElementById("myList");
@@ -471,17 +475,20 @@ function lbCard(list, sub, ctx){
   c.appendChild(th);
   if (!list.length) { c.appendChild(el("div", "empty empty-pad", "No gangs added yet.")); return c; }
   list.slice().sort(function(a, b){ return (b.hours - a.hours) || a.name.localeCompare(b.name); }).forEach(function(g){
-    var r = el("button", "lb-row lb-item");
+    var full = findGang(g.id);
+    var r = el(full ? "button" : "div", "lb-row" + (full ? " lb-item" : ""));
     var left = el("span", "lb-name");
     left.appendChild(el("b", null, g.name));
-    var parts = [];
-    if (g.type && ctx !== "type") parts.push(GROUPS[g.type].label);
-    if (g.tier && ctx !== "tier") parts.push("Tier " + g.tier);
-    parts.push("Owner: " + g.owner);
-    left.appendChild(el("small", null, parts.join(" · ")));
+    if (full) {
+      var parts = [];
+      if (g.type && ctx !== "type") parts.push(GROUPS[g.type].label);
+      if (g.tier && ctx !== "tier") parts.push("Tier " + g.tier);
+      parts.push("Owner: " + full.owner);
+      left.appendChild(el("small", null, parts.join(" · ")));
+    }
     r.appendChild(left);
     r.appendChild(el("span", null, String(g.hours)));
-    r.addEventListener("click", function(){ go("gang:" + g.id); });
+    if (full) r.addEventListener("click", function(){ go("gang:" + g.id); });
     c.appendChild(r);
   });
   return c;
@@ -801,7 +808,7 @@ function renderPage(view, kind, g){
       db.addEventListener("click", function(){ openTierChange(g, "demote"); });
       act.appendChild(db);
     }
-    if (me.canViewAll) {
+    {
       var back = el("button", "btn-ghost", "Back to " + GROUPS[backView(g)].label);
       back.addEventListener("click", function(){ go(backView(g)); });
       act.appendChild(back);
@@ -813,6 +820,7 @@ function renderPage(view, kind, g){
         var target = backView(g);
         api("DELETE", "/api/gangs/" + g.id).then(function(){
           gangs = gangs.filter(function(x){ return x.id !== g.id; });
+          dir = dir.filter(function(x){ return x.id !== g.id; });
           renderSidebar();
           go(target);
         }, function(e){ alert(errMsg(e, "Couldn't remove the gang.")); });
@@ -943,7 +951,7 @@ function renderPage(view, kind, g){
   if (has(GROUPS, view)) {
     title.textContent = GROUPS[view].label;
     var isType = GROUPS[view].type;
-    var list = gangs.filter(function(x){ return isType ? x.type === view : x.tier === Number(view.slice(5)); });
+    var list = dir.filter(function(x){ return isType ? x.type === view : x.tier === Number(view.slice(5)); });
     body.appendChild(lbCard(list, GROUPS[view].label.toUpperCase(), isType ? "type" : "tier"));
     return;
   }
@@ -957,7 +965,7 @@ function renderPage(view, kind, g){
 function allowed(view){
   if (view === "home" || has(INFO, view)) return true;
   if (view === "create-gang") return me.canCreate;
-  if (has(GROUPS, view)) return me.canViewAll;
+  if (has(GROUPS, view)) return true;
   return false;
 }
 
@@ -1220,6 +1228,7 @@ fetch("/api/state", { credentials: "same-origin" }).then(function(r){
   if (!st) { showLogin(); return; }
   me = st.me;
   gangs = st.gangs;
+  dir = st.directory || [];
   showApp();
   renderSidebar();
   go("home");
