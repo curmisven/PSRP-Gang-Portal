@@ -42,6 +42,9 @@ try {
   if (e.code !== "ENOENT") { console.error("Could not read " + DB_FILE + ": " + e.message + ". Refusing to start so no data is overwritten."); process.exit(1); }
 }
 db.gangs = Array.isArray(db.gangs) ? db.gangs : [];
+db.updates = Array.isArray(db.updates) ? db.updates : [];
+db.todos = Array.isArray(db.todos) ? db.todos : [];
+db.punishments = Array.isArray(db.punishments) ? db.punishments : [];
 db.docs = db.docs && typeof db.docs === "object" ? db.docs : {};
 db.imgs = db.imgs && typeof db.imgs === "object" ? db.imgs : {};
 function save() {
@@ -52,7 +55,8 @@ function save() {
 
 /* ---------- constants & validation ---------- */
 const TYPES = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
-const INFO_PAGES = ["server-rules", "roleplay-rules", "gang-rules", "tier-rules", "gang-documents"];
+const INFO_PAGES = ["server-rules", "roleplay-rules", "gang-rules", "tier-rules", "gang-documents", "coord-info"];
+const PUNISH_TYPES = ["Warning", "Strike", "Suspension", "Ban", "Other"];
 const EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
 const KINDS = {
   ymaps: { fields: { postal: 20 } },
@@ -101,6 +105,7 @@ const hasAny = (roles, wanted) => wanted.some((r) => roles.indexOf(r) !== -1);
 const isCoordinator = (s) => hasAny(s.roles, ROLE_COORDINATOR);
 const canCreate = (s) => hasAny(s.roles, ROLE_CREATION);
 const isAdmin = (s) => ADMIN_IDS.indexOf(s.userId) !== -1;
+const inCoord = (s) => isCoordinator(s) || isAdmin(s);
 const canViewAll = (s) => isCoordinator(s) || canCreate(s);
 const canEdit = (s, g) => s.roles.indexOf(g.commandRoleId) !== -1;
 const isMember = (s, g) => {
@@ -229,6 +234,21 @@ function removeImage(imgId) {
   fs.unlink(path.join(DATA_DIR, "img", imgId + ".jpg"), () => {});
 }
 
+function docsFor(s) {
+  const out = {};
+  for (const k of Object.keys(db.docs)) if (k !== "coord-info" || inCoord(s)) out[k] = db.docs[k];
+  return out;
+}
+function coordData(s) {
+  const admin = isAdmin(s);
+  return {
+    updates: db.updates,
+    todos: db.todos,
+    invites: db.gangs.filter((g) => g.invite).map((g) => ({ name: g.name, type: g.type, invite: g.invite })),
+    punishments: db.punishments.filter((p) => admin || p.status === "approved"),
+    pendingCount: admin ? db.punishments.filter((p) => p.status === "pending").length : undefined
+  };
+}
 async function handleApi(req, res, url, s) {
   const p = url.pathname;
   const method = req.method;
@@ -237,7 +257,8 @@ async function handleApi(req, res, url, s) {
   if (method === "GET" && p === "/api/state") {
     return sendJson(res, 200, {
       me: { id: s.userId, name: s.name, avatar: s.avatar, canCreate: canCreate(s), isCoordinator: isCoordinator(s), canViewAll: canViewAll(s), isAdmin: isAdmin(s) },
-      docs: db.docs,
+      docs: docsFor(s),
+      coord: inCoord(s) ? coordData(s) : null,
       gangs: db.gangs.filter((g) => canView(s, g)).map((g) => view(g, s)),
       directory: db.gangs.map((g) => ({ id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours }))
     });
@@ -264,12 +285,115 @@ async function handleApi(req, res, url, s) {
       if (list.length >= 100) return fail(res, 400, "Too many documents on this page.");
       list.push({ id: uid(), title, text, link, at: Date.now(), by: s.name });
       save();
-      return sendJson(res, 200, { docs: db.docs });
+      return sendJson(res, 200, { docs: docsFor(s) });
     }
     if (method === "DELETE" && m[2]) {
       db.docs[m[1]] = list.filter((d) => d.id !== m[2]);
       save();
-      return sendJson(res, 200, { docs: db.docs });
+      return sendJson(res, 200, { docs: docsFor(s) });
+    }
+    return fail(res, 405, "Not allowed.");
+  }
+
+  /* ---- coordinator tools ---- */
+  if (p === "/api/updates" || p.indexOf("/api/updates/") === 0) {
+    if (!inCoord(s)) return fail(res, 403, "Gang coordinators only.");
+    if (!isAdmin(s)) return fail(res, 403, "Only the portal owner can post updates.");
+    if (method === "POST" && p === "/api/updates") {
+      const b = await readJson(req);
+      const title = str(b.title, 80), text = str(b.text, 3000);
+      if (!title || !text) return fail(res, 400, "Enter a title and the update text.");
+      if (db.updates.length >= 200) return fail(res, 400, "Too many updates.");
+      db.updates.unshift({ id: uid(), title, text, at: Date.now(), by: s.name });
+      save();
+      return sendJson(res, 200, { updates: db.updates });
+    }
+    m = /^\/api\/updates\/([a-f0-9]{16})$/.exec(p);
+    if (m && method === "DELETE") {
+      db.updates = db.updates.filter((u) => u.id !== m[1]);
+      save();
+      return sendJson(res, 200, { updates: db.updates });
+    }
+    return fail(res, 405, "Not allowed.");
+  }
+
+  if (p === "/api/todos" || p.indexOf("/api/todos/") === 0) {
+    if (!inCoord(s)) return fail(res, 403, "Gang coordinators only.");
+    if (method === "POST" && p === "/api/todos") {
+      if (!isAdmin(s)) return fail(res, 403, "Only the portal owner can add tasks.");
+      const b = await readJson(req);
+      const text = str(b.text, 300);
+      if (!text) return fail(res, 400, "Enter the task.");
+      if (db.todos.length >= 200) return fail(res, 400, "Too many tasks.");
+      db.todos.push({ id: uid(), text, done: false, doneBy: "", doneAt: 0, at: Date.now() });
+      save();
+      return sendJson(res, 200, { todos: db.todos });
+    }
+    m = /^\/api\/todos\/([a-f0-9]{16})(?:\/(done))?$/.exec(p);
+    if (m) {
+      const t = db.todos.find((x) => x.id === m[1]);
+      if (!t) return fail(res, 404, "Not found.");
+      if (m[2] && method === "POST") {
+        const b = await readJson(req);
+        const done = b.done === true;
+        if (!done && !isAdmin(s)) return fail(res, 403, "Only the portal owner can un-check a task.");
+        t.done = done;
+        t.doneBy = done ? s.name : "";
+        t.doneAt = done ? Date.now() : 0;
+        save();
+        return sendJson(res, 200, { todos: db.todos });
+      }
+      if (!m[2] && method === "DELETE") {
+        if (!isAdmin(s)) return fail(res, 403, "Only the portal owner can delete tasks.");
+        db.todos = db.todos.filter((x) => x.id !== m[1]);
+        save();
+        return sendJson(res, 200, { todos: db.todos });
+      }
+    }
+    return fail(res, 405, "Not allowed.");
+  }
+
+  if (method === "POST" && p === "/api/punish-img") {
+    if (!inCoord(s)) return fail(res, 403, "Gang coordinators only.");
+    const buf = await readBody(req, 6 * 1024 * 1024);
+    if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return fail(res, 400, "Upload a JPG or PNG image.");
+    if (Object.keys(db.imgs).length > 5000) return fail(res, 400, "Too many images.");
+    const id = "img-" + crypto.randomBytes(12).toString("hex");
+    fs.writeFileSync(path.join(DATA_DIR, "img", id + ".jpg"), buf);
+    db.imgs[id] = { punish: true, userId: s.userId, used: false, at: Date.now() };
+    save();
+    return sendJson(res, 201, { id });
+  }
+
+  if (p === "/api/punishments" || p.indexOf("/api/punishments/") === 0) {
+    if (!inCoord(s)) return fail(res, 403, "Gang coordinators only.");
+    if (method === "POST" && p === "/api/punishments") {
+      const b = await readJson(req);
+      const discordId = fixId(b.discordId);
+      const name = str(b.name, 40), type = b.type, reason = str(b.reason, 500);
+      if (!validId(discordId)) return fail(res, 400, "The Discord ID must look like <@123456789012345678>.");
+      if (!name) return fail(res, 400, "Enter the username.");
+      if (PUNISH_TYPES.indexOf(type) === -1) return fail(res, 400, "Pick a punishment type.");
+      if (!reason) return fail(res, 400, "Enter the reason.");
+      const reg = typeof b.img === "string" ? db.imgs[b.img] : null;
+      if (!reg || !reg.punish || reg.used || reg.userId !== s.userId) return fail(res, 400, "Add the proof screenshot.");
+      if (db.punishments.length >= 5000) return fail(res, 400, "Too many punishments.");
+      reg.used = true;
+      db.punishments.push({ id: uid(), discordId, name, type, reason, img: b.img, status: "pending", by: s.name, byId: s.userId, at: Date.now(), reviewedBy: "", reviewedAt: 0 });
+      save();
+      return sendJson(res, 201, { ok: true });
+    }
+    m = /^\/api\/punishments\/([a-f0-9]{16})\/review$/.exec(p);
+    if (m && method === "POST") {
+      if (!isAdmin(s)) return fail(res, 403, "Only the portal owner can review punishments.");
+      const b = await readJson(req);
+      const pu = db.punishments.find((x) => x.id === m[1]);
+      if (!pu) return fail(res, 404, "Not found.");
+      if (pu.status !== "pending") return fail(res, 400, "That punishment was already reviewed.");
+      if (b.decision !== "approved" && b.decision !== "denied") return fail(res, 400, "Invalid decision.");
+      pu.status = b.decision; pu.reviewedBy = s.name; pu.reviewedAt = Date.now();
+      save();
+      return sendJson(res, 200, { punishments: coordData(s).punishments, pendingCount: coordData(s).pendingCount });
     }
     return fail(res, 405, "Not allowed.");
   }
@@ -397,8 +521,12 @@ async function handleApi(req, res, url, s) {
   m = /^\/api\/img\/(img-[a-f0-9]{24})$/.exec(p);
   if (m && method === "GET") {
     const reg = db.imgs[m[1]];
-    const g = reg ? findGang(reg.gangId) : null;
-    if (!g || !canView(s, g)) return fail(res, 404, "Not found.");
+    if (reg && reg.punish) {
+      if (!inCoord(s)) return fail(res, 404, "Not found.");
+    } else {
+      const g = reg ? findGang(reg.gangId) : null;
+      if (!g || !canView(s, g)) return fail(res, 404, "Not found.");
+    }
     const file = path.join(DATA_DIR, "img", m[1] + ".jpg");
     fs.readFile(file, (err, data) => {
       if (err) return fail(res, 404, "Not found.");
