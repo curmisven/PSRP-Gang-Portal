@@ -118,7 +118,7 @@ const canView = (s, g) => canViewAll(s) || canEdit(s, g) || isMember(s, g);
 function view(g, s) {
   const out = {
     id: g.id, name: g.name, owner: g.owner, ownerId: g.ownerId, type: g.type, tier: g.tier, hours: g.hours,
-    invite: g.invite, history: g.history, roster: g.roster, ymaps: g.ymaps, eup: g.eup, vehicles: g.vehicles,
+    invite: g.invite, recruitment: g.recruitment || "", history: g.history, roster: g.roster, ymaps: g.ymaps, eup: g.eup, vehicles: g.vehicles,
     canEdit: canEdit(s, g), canManage: isCoordinator(s)
   };
   if (canViewAll(s)) out.commandRoleId = g.commandRoleId;
@@ -424,7 +424,7 @@ async function handleApi(req, res, url, s) {
     return sendJson(res, 201, view(g, s));
   }
 
-  m = /^\/api\/gangs\/([a-f0-9]{16})(?:\/(tier|roster|invite|img|ymaps|eup|vehicles))?(?:\/([a-f0-9]{16}))?$/.exec(p);
+  m = /^\/api\/gangs\/([a-f0-9]{16})(?:\/(tier|roster|invite|recruitment|img|ymaps|eup|vehicles))?(?:\/([a-f0-9]{16}))?$/.exec(p);
   if (m) {
     const g = findGang(m[1]);
     if (!g || !canView(s, g)) return fail(res, 404, "Not found.");
@@ -454,7 +454,7 @@ async function handleApi(req, res, url, s) {
       return sendJson(res, 200, view(g, s));
     }
 
-    if (["roster", "invite", "img", "ymaps", "eup", "vehicles"].indexOf(sub) !== -1 && !canEdit(s, g)) {
+    if (["roster", "invite", "recruitment", "img", "ymaps", "eup", "vehicles"].indexOf(sub) !== -1 && !canEdit(s, g)) {
       return fail(res, 403, "Only this gang's command can edit this.");
     }
 
@@ -467,6 +467,15 @@ async function handleApi(req, res, url, s) {
       }));
       save();
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (sub === "recruitment" && method === "PUT") {
+      const b = await readJson(req);
+      const text = b.text == null || b.text === "" ? "" : str(b.text, 2000);
+      if (text === null) return fail(res, 400, "The message is too long (2000 characters max).");
+      g.recruitment = text;
+      save();
+      return sendJson(res, 200, view(g, s));
     }
 
     if (sub === "invite" && method === "PUT") {
