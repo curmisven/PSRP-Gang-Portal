@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PSRP | Gang Portal Network</title>
+<style>
+:root{--bg:#000;--card:#0b0b0f;--bd:#222;--fg:#f2f2f2;--muted:#8a8a8a;--accent:#5865F2;--accent-h:#4752c4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="light"]{--bg:#f4f4f6;--card:#fff;--bd:#e2e2e8;--fg:#111;--muted:#666}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[hidden]{display:none!important}
+.grad{background:linear-gradient(90deg,#a855f7,#ec4899,#f97316);-webkit-background-clip:text;background-clip:text;color:transparent}
+#login{min-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+.lcard{max-width:400px;width:100%;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:40px 32px 28px}
+.lcard h1{font-size:1.4rem;margin:0 0 12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1.4}
+.lcard h1 span{display:block}
+.lcard p{color:var(--muted);margin:0 0 32px;line-height:1.5}
+.btn{display:flex;width:100%;justify-content:center;align-items:center;gap:10px;background:var(--accent);color:#fff;border:0;padding:14px 28px;font-size:1rem;font-weight:600;border-radius:8px;cursor:pointer;transition:background .15s}
+.btn:hover{background:var(--accent-h)}
+.btn svg{width:22px;height:22px;fill:#fff}
+#status{margin-top:22px;font-size:.9rem;color:var(--muted)}
+footer{margin-top:36px;font-size:.75rem;color:var(--muted)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-bottom:1px solid var(--bd)}
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;width:min(300px,50%)}
+.search svg{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2;flex:none}
+.search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--fg);font:inherit;font-size:.9rem}
+.search kbd{font:inherit;font-size:.7rem;color:var(--muted);border:1px solid var(--bd);border-radius:5px;padding:1px 6px}
+.right{display:flex;align-items:center;gap:12px}
+.icon{width:38px;height:38px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;font-size:1rem}
+.user{display:flex;align-items:center;gap:10px;font-size:.9rem;font-weight:600}
+.av{position:relative;width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dash{max-width:1000px;margin:0 auto;padding:32px 24px}
+.hero{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:28px 32px;margin-bottom:24px}
+.eyebrow{font-size:.7rem;letter-spacing:.3em;color:var(--muted);margin-bottom:6px}
+.hero h2{margin:0;font-size:clamp(1.5rem,5vw,2.2rem);font-weight:800;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px 24px;min-height:150px}
+.head{display:flex;justify-content:space-between;font-size:.72rem;letter-spacing:.25em;color:var(--muted);margin-bottom:36px}
+.empty{text-align:center;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="lcard">
+    <h1>Welcome to the <span class="grad">PSRP | Gang Portal Network</span></h1>
+    <p>Sign in with your Discord account to continue</p>
+    <button class="btn" id="loginBtn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z"/></svg>
+      Sign in with Discord
+    </button>
+    <div id="status"></div>
+    <footer>By signing in you agree to the community guidelines and server rules.</footer>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" type="search" placeholder="Search…" autocomplete="off">
+      <kbd>Ctrl K</kbd>
+    </label>
+    <div class="right">
+      <button class="icon" id="theme" aria-label="Toggle dark or light mode">☾</button>
+      <div class="user"><span class="av" id="av">M</span><span id="uname">Member</span></div>
+    </div>
+  </header>
+  <main class="dash">
+    <section class="hero">
+      <div class="eyebrow">PACIFIC RP</div>
+      <h2><span id="greet">Good afternoon</span>, <span class="grad" id="who">Member</span></h2>
+    </section>
+    <section class="card">
+      <div class="head"><span>NEWS &amp; UPDATES</span><span>LAST 30 DAYS</span></div>
+      <div class="empty">Nothing new in the last 30 days.</div>
+    </section>
+  </main>
+</div>
+
+<script>
+var CLIENT_ID = "1576991603351101450";
+var root = document.documentElement;
+var themeBtn = document.getElementById("theme");
+
+function setTheme(t){
+  root.setAttribute("data-theme", t);
+  themeBtn.textContent = t === "light" ? "☀" : "☾";
+  try { localStorage.setItem("psrp-theme", t); } catch (e) {}
+}
+var saved = "dark";
+try { saved = localStorage.getItem("psrp-theme") || "dark"; } catch (e) {}
+setTheme(saved);
+themeBtn.addEventListener("click", function(){ setTheme(root.getAttribute("data-theme") === "light" ? "dark" : "light"); });
+
+document.addEventListener("keydown", function(e){
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("q").focus(); }
+});
+
+document.getElementById("loginBtn").addEventListener("click", function(){
+  var redirect = encodeURIComponent(location.origin + location.pathname);
+  location.href = "https://discord.com/oauth2/authorize?client_id=" + CLIENT_ID +
+    "&response_type=token&redirect_uri=" + redirect + "&scope=identify";
+});
+
+function showApp(name, avatarUrl){
+  document.getElementById("login").hidden = true;
+  document.getElementById("app").hidden = false;
+  var h = new Date().getHours();
+  document.getElementById("greet").textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  document.getElementById("who").textContent = name;
+  document.getElementById("uname").textContent = name;
+  var av = document.getElementById("av");
+  av.textContent = name.charAt(0).toUpperCase();
+  if (avatarUrl) {
+    var img = new Image();
+    img.alt = "";
+    img.onload = function(){ av.appendChild(img); };
+    img.src = avatarUrl;
+  }
+}
+
+(function(){
+  var hash = location.hash.slice(1);
+  if (hash.indexOf("access_token=") === -1) return;
+  var token = new URLSearchParams(hash).get("access_token");
+  showApp("Member");
+  fetch("https://discord.com/api/users/@me", { headers: { Authorization: "Bearer " + token } })
+    .then(function(r){ return r.json(); })
+    .then(function(u){
+      var avatar = u.avatar ? "https://cdn.discordapp.com/avatars/" + u.id + "/" + u.avatar + ".png?size=64" : null;
+      showApp(u.global_name || u.username || "Member", avatar);
+    })
+    .catch(function(){});
+})();
+</script>
+</body>
+</html>
