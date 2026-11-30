@@ -98,7 +98,12 @@ const isCoordinator = (s) => hasAny(s.roles, ROLE_COORDINATOR);
 const canCreate = (s) => hasAny(s.roles, ROLE_CREATION);
 const canViewAll = (s) => isCoordinator(s) || canCreate(s);
 const canEdit = (s, g) => s.roles.indexOf(g.commandRoleId) !== -1;
-const canView = (s, g) => canViewAll(s) || canEdit(s, g);
+const isMember = (s, g) => {
+  const me = ("<@" + s.userId + ">").toLowerCase();
+  if (String(g.ownerId || "").toLowerCase() === me) return true;
+  return Array.isArray(g.roster) && g.roster.some((r) => r && String(r.discordId || "").trim().toLowerCase() === me);
+};
+const canView = (s, g) => canViewAll(s) || canEdit(s, g) || isMember(s, g);
 
 function view(g, s) {
   const out = {
@@ -227,7 +232,8 @@ async function handleApi(req, res, url, s) {
   if (method === "GET" && p === "/api/state") {
     return sendJson(res, 200, {
       me: { id: s.userId, name: s.name, avatar: s.avatar, canCreate: canCreate(s), isCoordinator: isCoordinator(s), canViewAll: canViewAll(s) },
-      gangs: db.gangs.filter((g) => canView(s, g)).map((g) => view(g, s))
+      gangs: db.gangs.filter((g) => canView(s, g)).map((g) => view(g, s)),
+      directory: db.gangs.map((g) => ({ id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours }))
     });
   }
 
