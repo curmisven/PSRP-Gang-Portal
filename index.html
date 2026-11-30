@@ -114,8 +114,8 @@ button{font:inherit;color:inherit}
 .merr{min-height:1.2em;color:#f87171;font-size:.85rem;margin-bottom:8px}
 .mact{display:flex;justify-content:flex-end;gap:10px}
 
-.tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--bd)}
-.tab{background:none;border:0;border-bottom:2px solid transparent;padding:10px 16px;cursor:pointer;color:var(--muted);font-size:.9rem}
+.tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--bd);overflow-x:auto}
+.tab{flex:none;white-space:nowrap;background:none;border:0;border-bottom:2px solid transparent;padding:10px 16px;cursor:pointer;color:var(--muted);font-size:.9rem}
 .tab:hover{color:var(--fg)}
 .tab.active{color:#c084fc;border-bottom-color:#a855f7}
 .sheet-wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:10px}
@@ -134,6 +134,18 @@ button{font:inherit;color:inherit}
 .cform input,.cform select{display:block;width:100%;margin-top:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:11px 12px;font:inherit;font-size:.95rem;text-transform:none;letter-spacing:0}
 .cform input:focus,.cform select:focus{outline:2px solid var(--accent)}
 .cform small{display:block;margin-top:6px;text-transform:none;letter-spacing:0;font-size:.78rem;color:var(--muted)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.mitem{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.thumb{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/10;background:var(--hover);border:0;border-radius:8px;padding:0;cursor:zoom-in;overflow:hidden;color:var(--muted);font-size:.8rem}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.mrow{display:flex;justify-content:space-between;gap:10px;font-size:.88rem}
+.mrow span{color:var(--muted);font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;padding-top:2px}
+.mrow b{font-weight:600;overflow-wrap:anywhere;text-align:right}
+.mitem .btn-xs{align-self:flex-start}
+.fprev{display:block;max-width:100%;max-height:160px;margin-top:8px;border-radius:8px;border:1px solid var(--bd)}
+.mbox small{display:block;margin-top:6px;text-transform:none;letter-spacing:0;font-size:.78rem;color:var(--muted)}
+#lightbox{cursor:zoom-out;z-index:60}
+#lightbox img{max-width:100%;max-height:92vh;border-radius:12px}
 @media(max-width:800px){
   .side{position:fixed;left:0;top:0;bottom:0;z-index:30;transform:translateX(-100%);transition:transform .2s}
   .side.open{transform:none}
@@ -256,6 +268,8 @@ button{font:inherit;color:inherit}
   <form class="mbox" id="gangForm" autocomplete="off"></form>
 </div>
 
+<div class="modal" id="lightbox" hidden><img id="lbImg" alt="Screenshot"></div>
+
 <script>
 var CLIENT_ID = "1576991603351101450";
 var root = document.documentElement;
@@ -274,7 +288,7 @@ themeBtn.addEventListener("click", function(){ setTheme(root.getAttribute("data-
 
 document.addEventListener("keydown", function(e){
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("q").focus(); }
-  if (e.key === "Escape") closeModal();
+  if (e.key === "Escape") { closeModal(); closeLightbox(); }
 });
 
 /* ---------- discord login ---------- */
@@ -303,6 +317,13 @@ var TYPE_IDS = ["cartels", "militia", "motorcycle-clubs", "street-gang", "crimin
 var has = function(o, k){ return Object.prototype.hasOwnProperty.call(o, k); };
 var currentUser = "Member";
 
+function cleanItems(arr, keys){
+  return (Array.isArray(arr) ? arr : []).filter(function(x){ return x && typeof x.id === "string"; }).map(function(x){
+    var o = { id: x.id, img: typeof x.img === "string" ? x.img : "" };
+    keys.forEach(function(k){ o[k] = typeof x[k] === "string" ? x[k] : ""; });
+    return o;
+  });
+}
 function normGang(r){
   if (!r || typeof r.id !== "string" || typeof r.name !== "string" || typeof r.owner !== "string") return null;
   var type = null, tier = null;
@@ -322,7 +343,7 @@ function normGang(r){
   var ros = (Array.isArray(r.roster) ? r.roster : []).filter(function(m){
     return m && typeof m.id === "string" && typeof m.name === "string";
   }).map(function(m){ return { id: m.id, name: m.name, discordId: typeof m.discordId === "string" ? fixId(m.discordId) : "", rank: typeof m.rank === "string" ? m.rank : "" }; });
-  return { id: r.id, name: r.name, owner: r.owner, ownerId: typeof r.ownerId === "string" ? r.ownerId : "", type: type, tier: tier, hours: Number(r.hours) || 0, history: hist, roster: ros };
+  return { id: r.id, name: r.name, owner: r.owner, ownerId: typeof r.ownerId === "string" ? r.ownerId : "", ymaps: cleanItems(r.ymaps, ["postal"]), eup: cleanItems(r.eup, ["type", "number", "texture"]), vehicles: cleanItems(r.vehicles, ["code"]), type: type, tier: tier, hours: Number(r.hours) || 0, history: hist, roster: ros };
 }
 
 var gangs = [];
@@ -362,7 +383,8 @@ document.getElementById("menu").addEventListener("click", function(){ side.class
 scrim.addEventListener("click", closeMenu);
 
 function navKey(view){
-  if (view.indexOf("roster:") === 0) return "gang:" + view.slice(7);
+  var mm = /^(roster|ymaps|eup|vehicles):(.+)$/.exec(view);
+  if (mm) return "gang:" + mm[2];
   return view;
 }
 function setActive(view){
@@ -430,8 +452,8 @@ function lbCard(list, sub, ctx){
 function tiersFor(g, kind){
   var out = [];
   for (var t = 1; t <= 3; t++) {
-    if (kind === "promote") { if (g.tier === null || t < g.tier) out.push(t); }
-    else { if (g.tier !== null && t > g.tier) out.push(t); }
+    if (kind === "promote") { if (g.tier === null || t > g.tier) out.push(t); }
+    else { if (g.tier !== null && t < g.tier) out.push(t); }
   }
   return out;
 }
@@ -448,7 +470,11 @@ function rosterCount(g){ return g.roster.filter(function(m){ return m.discordId 
 
 function gangTabs(g, active){
   var t = el("div", "tabs");
-  [["gang", "Overview", "gang:" + g.id], ["roster", "Roster (" + rosterCount(g) + ")", "roster:" + g.id]].forEach(function(x){
+  [["gang", "Overview", "gang:" + g.id],
+   ["roster", "Roster (" + rosterCount(g) + ")", "roster:" + g.id],
+   ["ymaps", "YMaps (" + g.ymaps.length + ")", "ymaps:" + g.id],
+   ["eup", "EUP (" + g.eup.length + ")", "eup:" + g.id],
+   ["vehicles", "Vehicles (" + g.vehicles.length + ")", "vehicles:" + g.id]].forEach(function(x){
     var b = el("button", "tab" + (active === x[0] ? " active" : ""), x[1]);
     b.type = "button";
     b.addEventListener("click", function(){ go(x[2]); });
@@ -607,7 +633,7 @@ function buildCreateForm(){
     if (!n || !c || !id || !u) { err.textContent = "Fill in the gang name, category, owner Discord ID and owner username."; return; }
     if (!validId(id)) { err.textContent = "The Discord ID must look like <@123456789012345678>."; return; }
     if (gangs.some(function(x){ return x.name.toLowerCase() === n.toLowerCase(); })) { err.textContent = "A gang with that name already exists."; return; }
-    var gang = { id: uid(), name: n, owner: u, ownerId: id, type: c, tier: null, hours: 0, history: [],
+    var gang = { id: uid(), name: n, owner: u, ownerId: id, type: c, tier: null, hours: 0, history: [], ymaps: [], eup: [], vehicles: [],
                  roster: [{ id: uid(), discordId: id, name: u, rank: "Owner" }] };
     gangs.push(gang);
     saveGangs();
@@ -616,6 +642,162 @@ function buildCreateForm(){
   });
   card.appendChild(f);
   return card;
+}
+
+/* ---------- screenshots (stored in the browser's IndexedDB) ---------- */
+var idbP = null;
+function idb(){
+  if (idbP) return idbP;
+  idbP = new Promise(function(res, rej){
+    if (!window.indexedDB) { rej(new Error("no idb")); return; }
+    var r = indexedDB.open("psrp-media", 1);
+    r.onupgradeneeded = function(){ r.result.createObjectStore("img"); };
+    r.onsuccess = function(){ res(r.result); };
+    r.onerror = function(){ rej(r.error); };
+  });
+  return idbP;
+}
+function idbTx(mode, fn){
+  return idb().then(function(db){
+    return new Promise(function(res, rej){
+      var tx = db.transaction("img", mode);
+      var req = fn(tx.objectStore("img"));
+      tx.oncomplete = function(){ res(req ? req.result : undefined); };
+      tx.onerror = tx.onabort = function(){ rej(tx.error); };
+    });
+  });
+}
+function idbPut(k, blob){ return idbTx("readwrite", function(st){ return st.put(blob, k); }); }
+function idbGet(k){ return idbTx("readonly", function(st){ return st.get(k); }); }
+function idbDel(k){ return idbTx("readwrite", function(st){ return st.delete(k); }); }
+
+function compress(file){
+  return new Promise(function(res, rej){
+    if (!file || file.type.indexOf("image/") !== 0) { rej(new Error("not an image")); return; }
+    var url = URL.createObjectURL(file);
+    var im = new Image();
+    im.onload = function(){
+      var sc = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
+      var cw = Math.max(1, Math.round(im.naturalWidth * sc)), ch = Math.max(1, Math.round(im.naturalHeight * sc));
+      var cv = document.createElement("canvas");
+      cv.width = cw; cv.height = ch;
+      var cx = cv.getContext("2d");
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, cw, ch);
+      cx.drawImage(im, 0, 0, cw, ch);
+      cv.toBlob(function(b){ URL.revokeObjectURL(url); if (b) res(b); else rej(new Error("encode")); }, "image/jpeg", 0.82);
+    };
+    im.onerror = function(){ URL.revokeObjectURL(url); rej(new Error("bad image")); };
+    im.src = url;
+  });
+}
+function saveImage(file){
+  var id = "img-" + uid();
+  return compress(file).then(function(b){ return idbPut(id, b); }).then(function(){ return id; });
+}
+var urlCache = {};
+function loadImg(id){
+  if (urlCache[id]) return Promise.resolve(urlCache[id]);
+  return idbGet(id).then(function(b){
+    if (!b) throw new Error("missing");
+    urlCache[id] = URL.createObjectURL(b);
+    return urlCache[id];
+  });
+}
+function mediaIds(g){
+  var out = [];
+  ["ymaps", "eup", "vehicles"].forEach(function(k){ g[k].forEach(function(it){ if (it.img) out.push(it.img); }); });
+  return out;
+}
+function openLightbox(url){
+  document.getElementById("lbImg").src = url;
+  document.getElementById("lightbox").hidden = false;
+}
+function closeLightbox(){ document.getElementById("lightbox").hidden = true; }
+document.getElementById("lightbox").addEventListener("click", closeLightbox);
+
+function mediaItem(rows, imgId, onRemove){
+  var c = el("div", "mitem");
+  var th = el("button", "thumb");
+  th.type = "button";
+  th.setAttribute("aria-label", "View screenshot");
+  var im = el("img");
+  im.alt = "Screenshot";
+  th.appendChild(im);
+  if (imgId) {
+    loadImg(imgId).then(function(u){
+      im.src = u;
+      th.addEventListener("click", function(){ openLightbox(u); });
+    }, function(){ th.removeChild(im); th.textContent = "Image unavailable"; });
+  } else { th.removeChild(im); th.textContent = "No screenshot"; }
+  c.appendChild(th);
+  rows.forEach(function(r){
+    var d = el("div", "mrow");
+    d.appendChild(el("span", null, r[0]));
+    d.appendChild(el("b", null, r[1] || "—"));
+    c.appendChild(d);
+  });
+  var rm = el("button", "btn-xs", "Remove");
+  rm.type = "button";
+  rm.addEventListener("click", onRemove);
+  c.appendChild(rm);
+  return c;
+}
+
+var MEDIA = {
+  ymaps: { title: "YMaps", add: "+ Add YMap", empty: "No YMaps added yet.", rows: function(it){ return [["Postal", it.postal]]; } },
+  eup: { title: "EUP", add: "+ Add EUP", empty: "No EUP added yet.", rows: function(it){ return [["EUP type", it.type], ["Number", it.number], ["Texture", it.texture]]; } },
+  vehicles: { title: "Vehicles", add: "+ Add Vehicle", empty: "No vehicles added yet.", rows: function(it){ return [["Spawn code", it.code]]; } }
+};
+var EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
+
+function openAddMedia(g, kind){
+  var defs = {
+    ymaps: {
+      title: "Add YMap", submit: "Add YMap",
+      fields: [{ key: "postal", label: "Postal", maxlength: 20 }, { key: "shot", label: "Screenshot", type: "file" }],
+      check: function(v){ return v.postal ? "" : "Enter the postal."; },
+      make: function(v, img){ return { id: uid(), img: img, postal: v.postal }; }
+    },
+    eup: {
+      title: "Add EUP", submit: "Add EUP",
+      fields: [
+        { key: "type", label: "EUP type", type: "select", options: [{ value: "", label: "Select a type" }].concat(EUP_TYPES.map(function(t){ return { value: t, label: t }; })) },
+        { key: "number", label: "Number", maxlength: 10 },
+        { key: "texture", label: "Texture", maxlength: 10 },
+        { key: "shot", label: "Screenshot", type: "file" }
+      ],
+      check: function(v){
+        if (EUP_TYPES.indexOf(v.type) === -1) return "Select the EUP type.";
+        if (!v.number) return "Enter the number.";
+        if (!v.texture) return "Enter the texture.";
+        return "";
+      },
+      make: function(v, img){ return { id: uid(), img: img, type: v.type, number: v.number, texture: v.texture }; }
+    },
+    vehicles: {
+      title: "Add Vehicle", submit: "Add Vehicle",
+      fields: [{ key: "code", label: "Vehicle spawn code", maxlength: 40 }, { key: "shot", label: "Screenshot", type: "file" }],
+      check: function(v){ return v.code ? "" : "Enter the vehicle spawn code."; },
+      make: function(v, img){ return { id: uid(), img: img, code: v.code }; }
+    }
+  };
+  var d = defs[kind];
+  openForm({
+    title: d.title + " · " + g.name,
+    submit: d.submit,
+    fields: d.fields,
+    onSubmit: function(v){
+      var msg = d.check(v);
+      if (msg) return msg;
+      if (!v.shot) return "Add a screenshot.";
+      return saveImage(v.shot).then(function(imgId){
+        g[kind].push(d.make(v, imgId));
+        saveGangs();
+        go(kind + ":" + g.id);
+        return null;
+      }, function(){ return "Couldn't save that image. Try a PNG or JPG."; });
+    }
+  });
 }
 
 function renderPage(view, kind, g){
@@ -655,6 +837,7 @@ function renderPage(view, kind, g){
     del.addEventListener("click", function(){
       if (!confirm("Remove " + g.name + "?")) return;
       var target = backView(g);
+      mediaIds(g).forEach(function(k){ idbDel(k).catch(function(){}); });
       gangs = gangs.filter(function(x){ return x.id !== g.id; });
       saveGangs();
       renderSidebar();
@@ -690,6 +873,39 @@ function renderPage(view, kind, g){
     return;
   }
 
+  if (MEDIA[kind]) {
+    var M = MEDIA[kind];
+    eye.textContent = g.name.toUpperCase();
+    title.textContent = M.title;
+    body.appendChild(gangTabs(g, kind));
+    var mbar = el("div", "bar");
+    var mab = el("button", "btn-sm", M.add);
+    mab.addEventListener("click", function(){ openAddMedia(g, kind); });
+    mbar.appendChild(mab);
+    body.appendChild(mbar);
+    var mc = el("section", "card");
+    var mh = el("div", "head");
+    mh.appendChild(el("span", null, M.title.toUpperCase()));
+    mh.appendChild(el("span", null, String(g[kind].length)));
+    mc.appendChild(mh);
+    if (!g[kind].length) mc.appendChild(el("div", "empty empty-pad", M.empty));
+    else {
+      var grid = el("div", "mgrid");
+      g[kind].forEach(function(it){
+        grid.appendChild(mediaItem(M.rows(it), it.img, function(){
+          if (!confirm("Remove this entry?")) return;
+          g[kind] = g[kind].filter(function(x){ return x.id !== it.id; });
+          if (it.img) idbDel(it.img).catch(function(){});
+          saveGangs();
+          go(kind + ":" + g.id);
+        }));
+      });
+      mc.appendChild(grid);
+    }
+    body.appendChild(mc);
+    return;
+  }
+
   if (view === "create-gang") {
     eye.textContent = "GANG CREATION TEAM";
     title.textContent = "Create a Gang";
@@ -715,8 +931,8 @@ function go(view){
   clearTimeout(saveTimer);
   saveGangs();
   var g = null, kind = null;
-  if (view.indexOf("gang:") === 0) { kind = "gang"; g = findGang(view.slice(5)); }
-  else if (view.indexOf("roster:") === 0) { kind = "roster"; g = findGang(view.slice(7)); }
+  var mm = /^(gang|roster|ymaps|eup|vehicles):(.+)$/.exec(view);
+  if (mm) { kind = mm[1]; g = findGang(mm[2]); }
   if (kind && !g) { view = "home"; kind = null; }
   currentView = view;
   var isHome = view === "home";
@@ -750,25 +966,60 @@ modal.addEventListener("click", function(e){ if (e.target === modal) closeModal(
 
 function openForm(cfg){
   form.textContent = "";
+  form.onpaste = null;
   form.appendChild(el("h3", null, cfg.title));
-  var inputs = {};
+  var inputs = {}, files = {};
   cfg.fields.forEach(function(f){
     var lab = el("label", null, f.label);
     var inp;
     if (f.type === "select") {
       inp = el("select");
       f.options.forEach(function(o){ var op = el("option", null, o.label); op.value = o.value; inp.appendChild(op); });
+      lab.appendChild(inp);
     } else if (f.type === "textarea") {
       inp = el("textarea");
       inp.rows = 4;
+      lab.appendChild(inp);
+    } else if (f.type === "file") {
+      inp = el("input");
+      inp.type = "file";
+      inp.accept = "image/*";
+      var prev = el("img", "fprev");
+      prev.alt = "Preview";
+      prev.hidden = true;
+      var ctl = { file: null, set: function(file){
+        ctl.file = file;
+        if (ctl.url) { URL.revokeObjectURL(ctl.url); ctl.url = null; }
+        if (file) { ctl.url = URL.createObjectURL(file); prev.src = ctl.url; prev.hidden = false; }
+        else { prev.hidden = true; }
+      } };
+      files[f.key] = ctl;
+      inp.addEventListener("change", function(){ ctl.set(inp.files && inp.files[0] ? inp.files[0] : null); });
+      lab.appendChild(inp);
+      lab.appendChild(prev);
+      lab.appendChild(el("small", null, "Choose an image, or paste one with Ctrl+V."));
     } else {
       inp = el("input");
+      lab.appendChild(inp);
     }
     if (f.maxlength) inp.maxLength = f.maxlength;
-    lab.appendChild(inp);
     form.appendChild(lab);
     inputs[f.key] = inp;
   });
+  var fileKeys = Object.keys(files);
+  if (fileKeys.length) {
+    form.onpaste = function(e){
+      var cd = e.clipboardData;
+      if (!cd || !cd.items) return;
+      for (var i = 0; i < cd.items.length; i++) {
+        if (cd.items[i].kind === "file" && cd.items[i].type.indexOf("image/") === 0) {
+          var file = cd.items[i].getAsFile();
+          if (file) { e.preventDefault(); files[fileKeys[0]].set(file); }
+          return;
+        }
+      }
+    };
+  }
   var err = el("div", "merr");
   form.appendChild(err);
   var acts = el("div", "mact");
@@ -782,10 +1033,18 @@ function openForm(cfg){
   form.appendChild(acts);
   formSubmit = function(){
     var vals = {};
-    cfg.fields.forEach(function(f){ vals[f.key] = inputs[f.key].value.trim(); });
-    var msg = cfg.onSubmit(vals);
-    if (msg) { err.textContent = msg; return; }
-    closeModal();
+    cfg.fields.forEach(function(f){
+      vals[f.key] = f.type === "file" ? files[f.key].file : inputs[f.key].value.trim();
+    });
+    ok.disabled = true;
+    var done = function(msg){
+      ok.disabled = false;
+      if (msg) { err.textContent = msg; return; }
+      closeModal();
+    };
+    var out;
+    try { out = cfg.onSubmit(vals); } catch (e) { done("Something went wrong. Try again."); return; }
+    Promise.resolve(out).then(done, function(){ done("Something went wrong. Try again."); });
   };
   modal.hidden = false;
   var first = form.querySelector("input,select,textarea");
