@@ -357,7 +357,7 @@ var INFO = {
 };
 var COORD = { "coord-info": 1, "coord-updates": 1, "coord-invites": 1, "coord-todo": 1, "coord-punish": 1, "coord-history": 1, "coord-logs": 1 };
 var COORD_TITLES = { "coord-updates": "Updates", "coord-invites": "Discord Invites", "coord-todo": "To Do List", "coord-punish": "Punishments", "coord-history": "Punishment History", "coord-logs": "Punishment Logs" };
-var PUNISH_TYPES = ["Warning", "Strike", "Suspension", "Ban", "Other"];
+var PUNISH_TYPES = ["Strike 1", "Strike 2", "Strike 3", "Terminated", "Blacklist"];
 var TYPE_IDS = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
 var CATS = [["cartels", "Cartel"], ["militia", "Militia"], ["motorcycle-clubs", "Motorcycle Club"], ["street-gang", "Street Gang"], ["criminal-org", "Criminal Org"]];
 var EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
@@ -1037,7 +1037,16 @@ function allowed(view){
   return false;
 }
 
-function go(view){
+function refreshCoord(){
+  return fetch("/api/state", { credentials: "same-origin" }).then(function(r){ return r.ok ? r.json() : null; }).then(function(st){
+    if (!st) return;
+    coord = st.coord || coord;
+    docs = st.docs || docs;
+    renderSidebar();
+  }).catch(function(){});
+}
+function go(view, fresh){
+  if (!fresh && coord && has(COORD, view)) { refreshCoord().then(function(){ go(view, true); }); return; }
   flushRoster(false);
   var g = null, kind = null;
   var mm = /^(gang|roster|ymaps|eup|vehicles|invite):(.+)$/.exec(view);
@@ -1561,6 +1570,11 @@ function showApp(){
     img.src = me.avatar;
   }
 }
+
+setInterval(function(){
+  if (!coord || document.hidden || !modal.hidden) return;
+  refreshCoord().then(function(){ if (currentView === "coord-logs") go("coord-logs", true); });
+}, 45000);
 
 fetch("/api/state", { credentials: "same-origin" }).then(function(r){
   if (r.status === 401) return null;
