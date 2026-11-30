@@ -96,7 +96,7 @@ button{font:inherit;color:inherit}
 .hist b{display:block}
 .hist p{margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.9rem}
 .hist small{color:var(--muted);font-size:.78rem}
-.rrow{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;padding:12px 4px;border-bottom:1px solid var(--bd);align-items:center;font-size:.9rem}
+.rrow{display:grid;grid-template-columns:1.2fr 1.3fr 1fr auto;gap:12px;padding:12px 4px;border-bottom:1px solid var(--bd);align-items:center;font-size:.9rem}
 .rrow span{overflow-wrap:anywhere}
 .rhead{font-size:.68rem;letter-spacing:.25em;color:var(--muted);padding-bottom:12px}
 .btn-xs{background:none;border:1px solid #7f1d1d;color:#f87171;border-radius:8px;padding:5px 12px;font-size:.8rem;cursor:pointer}
@@ -296,7 +296,7 @@ function normGang(r){
   });
   var ros = (Array.isArray(r.roster) ? r.roster : []).filter(function(m){
     return m && typeof m.id === "string" && typeof m.name === "string";
-  }).map(function(m){ return { id: m.id, name: m.name, rank: typeof m.rank === "string" ? m.rank : "" }; });
+  }).map(function(m){ return { id: m.id, name: m.name, discordId: typeof m.discordId === "string" ? m.discordId : "", rank: typeof m.rank === "string" ? m.rank : "" }; });
   return { id: r.id, name: r.name, owner: r.owner, type: type, tier: tier, hours: Number(r.hours) || 0, history: hist, roster: ros };
 }
 
@@ -495,7 +495,8 @@ function renderPage(view, kind, g){
     rh.appendChild(el("span", null, String(g.roster.length)));
     rc.appendChild(rh);
     var hr = el("div", "rrow rhead");
-    hr.appendChild(el("span", null, "MEMBER"));
+    hr.appendChild(el("span", null, "USERNAME"));
+    hr.appendChild(el("span", null, "DISCORD ID"));
     hr.appendChild(el("span", null, "RANK"));
     hr.appendChild(el("span", null, ""));
     rc.appendChild(hr);
@@ -503,6 +504,7 @@ function renderPage(view, kind, g){
     g.roster.forEach(function(m){
       var r = el("div", "rrow");
       r.appendChild(el("span", null, m.name));
+      r.appendChild(el("span", null, m.discordId || "—"));
       r.appendChild(el("span", null, m.rank || "—"));
       var rm = el("button", "btn-xs", "Remove");
       rm.addEventListener("click", function(){
@@ -665,11 +667,16 @@ function openAddMember(g){
   openForm({
     title: "Add Member · " + g.name,
     submit: "Add Member",
-    fields: [{ key: "name", label: "Member name", maxlength: 40 }, { key: "rank", label: "Rank / role", maxlength: 30 }],
+    fields: [
+      { key: "discordId", label: "Discord ID", maxlength: 20 },
+      { key: "name", label: "Username", maxlength: 40 },
+      { key: "rank", label: "Rank", maxlength: 30 }
+    ],
     onSubmit: function(v){
-      if (!v.name) return "Enter the member's name.";
-      if (g.roster.some(function(m){ return m.name.toLowerCase() === v.name.toLowerCase(); })) return "That member is already on the roster.";
-      g.roster.push({ id: uid(), name: v.name, rank: v.rank });
+      if (!v.discordId || !v.name || !v.rank) return "Enter the Discord ID, username and rank.";
+      if (!/^\d{17,20}$/.test(v.discordId)) return "The Discord ID should be 17 to 20 digits (numbers only).";
+      if (g.roster.some(function(m){ return m.discordId === v.discordId; })) return "That Discord ID is already on the roster.";
+      g.roster.push({ id: uid(), discordId: v.discordId, name: v.name, rank: v.rank });
       saveGangs();
       go("roster:" + g.id);
       return null;
