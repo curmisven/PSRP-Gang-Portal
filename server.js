@@ -260,7 +260,7 @@ async function handleApi(req, res, url, s) {
       docs: docsFor(s),
       coord: inCoord(s) ? coordData(s) : null,
       gangs: db.gangs.filter((g) => canView(s, g)).map((g) => view(g, s)),
-      directory: db.gangs.map((g) => ({ id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours }))
+      directory: db.gangs.map((g) => ({ id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours, recruitment: g.recruitment || "" }))
     });
   }
 
