@@ -381,7 +381,7 @@ var currentView = "home";
 function landing(g){ return (me.canViewAll ? "gang:" : "recruitment:") + g.id; }
 function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
 function upsert(g){
-  var d = { id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours };
+  var d = { id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours, recruitment: g.recruitment || "" };
   var found = false;
   for (var j = 0; j < dir.length; j++) if (dir[j].id === g.id) { dir[j] = d; found = true; }
   if (!found) dir.push(d);
@@ -498,7 +498,10 @@ function lbCard(list, sub, ctx){
   if (!list.length) { c.appendChild(el("div", "empty empty-pad", "No gangs added yet.")); return c; }
   list.slice().sort(function(a, b){ return (b.hours - a.hours) || a.name.localeCompare(b.name); }).forEach(function(g){
     var full = findGang(g.id);
-    var r = el(full ? "button" : "div", "lb-row" + (full ? " lb-item" : ""));
+    var wrap = el("div", "lb-wrap");
+    var r = el("button", "lb-row lb-item");
+    r.type = "button";
+    r.setAttribute("aria-expanded", "false");
     var left = el("span", "lb-name");
     left.appendChild(el("b", null, g.name));
     if (full) {
@@ -510,8 +513,42 @@ function lbCard(list, sub, ctx){
     }
     r.appendChild(left);
     r.appendChild(el("span", null, String(g.hours)));
-    if (full) r.addEventListener("click", function(){ go(landing(full)); });
-    c.appendChild(r);
+    var panel = el("div", "lb-panel");
+    panel.hidden = true;
+    panel.style.padding = "4px 4px 18px";
+    var lbl = el("div", null, "RECRUITMENT MESSAGE");
+    lbl.style.cssText = "font-size:.7rem;letter-spacing:.2em;color:var(--muted);margin:0 0 8px";
+    panel.appendChild(lbl);
+    var msg = el("div", null, g.recruitment || "No recruitment message yet.");
+    msg.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.55" + (g.recruitment ? "" : ";color:var(--muted)");
+    panel.appendChild(msg);
+    var pact = el("div", "actions");
+    pact.style.marginTop = "14px";
+    if (g.recruitment) {
+      var cpb = el("button", "btn-xs", "Copy message");
+      cpb.type = "button";
+      cpb.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        copyText(g.recruitment).then(function(){ cpb.textContent = "Copied!"; }, function(){ cpb.textContent = "Copy failed"; });
+        setTimeout(function(){ cpb.textContent = "Copy message"; }, 2000);
+      });
+      pact.appendChild(cpb);
+    }
+    if (full) {
+      var ob = el("button", "btn-xs", "Open gang");
+      ob.type = "button";
+      ob.addEventListener("click", function(ev){ ev.stopPropagation(); go(landing(full)); });
+      pact.appendChild(ob);
+    }
+    if (pact.children.length) panel.appendChild(pact);
+    r.addEventListener("click", function(){
+      var open = panel.hidden;
+      panel.hidden = !open;
+      r.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    wrap.appendChild(r);
+    wrap.appendChild(panel);
+    c.appendChild(wrap);
   });
   return c;
 }
