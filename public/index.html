@@ -359,6 +359,7 @@ var ERRORS = {
 var me = null;
 var gangs = [];
 var dir = [];
+var docs = {};
 var currentView = "home";
 
 function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
@@ -957,6 +958,51 @@ function renderPage(view, kind, g){
   }
 
   title.textContent = has(INFO, view) ? INFO[view] : "Page";
+  if (has(INFO, view)) {
+    var list2 = docs[view] || [];
+    if (me.isAdmin) {
+      var dbar = el("div", "bar");
+      var dab = el("button", "btn-sm", "+ Add Document");
+      dab.addEventListener("click", function(){ openAddDoc(view); });
+      dbar.appendChild(dab);
+      body.appendChild(dbar);
+    }
+    if (!list2.length) {
+      var ec = el("section", "card");
+      ec.appendChild(el("div", "empty empty-pad", "Nothing here yet."));
+      body.appendChild(ec);
+    }
+    list2.forEach(function(d){
+      var dc = el("section", "card");
+      var dh = el("div", "head");
+      dh.appendChild(el("span", null, d.title.toUpperCase()));
+      dh.appendChild(el("span", null, d.at ? new Date(d.at).toLocaleDateString() : ""));
+      dc.appendChild(dh);
+      if (d.text) {
+        var tx = el("p", "note", d.text);
+        tx.style.whiteSpace = "pre-wrap";
+        tx.style.overflowWrap = "anywhere";
+        dc.appendChild(tx);
+      }
+      var dact = el("div", "actions");
+      if (d.link && /^https?:\/\//i.test(d.link)) {
+        var la = el("a", "btn-sm", "Open link");
+        la.href = d.link; la.target = "_blank"; la.rel = "noopener noreferrer";
+        dact.appendChild(la);
+      }
+      if (me.isAdmin) {
+        var dd = el("button", "btn-danger", "Delete");
+        dd.addEventListener("click", function(){
+          if (!confirm("Delete this document?")) return;
+          api("DELETE", "/api/docs/" + view + "/" + d.id).then(function(r){ docs = r.docs; go(view); }, function(e){ alert(errMsg(e, "Couldn't delete it.")); });
+        });
+        dact.appendChild(dd);
+      }
+      if (dact.children.length) dc.appendChild(dact);
+      body.appendChild(dc);
+    });
+    return;
+  }
   var empty = el("section", "card");
   empty.appendChild(el("div", "empty empty-pad", "Nothing here yet."));
   body.appendChild(empty);
@@ -1117,6 +1163,28 @@ function openTierChange(g, kind){
   });
 }
 
+function openAddDoc(page){
+  openForm({
+    title: "Add Document · " + INFO[page],
+    submit: "Add Document",
+    fields: [
+      { key: "title", label: "Title", maxlength: 80 },
+      { key: "text", label: "Text (optional)", type: "textarea", maxlength: 3000 },
+      { key: "link", label: "Link (optional)", maxlength: 300 }
+    ],
+    onSubmit: function(v){
+      if (!v.title) return "Enter a title.";
+      if (!v.text && !v.link) return "Add some text or a link.";
+      if (v.link && !/^https?:\/\//i.test(v.link)) return "The link must start with https://";
+      return api("POST", "/api/docs/" + page, { title: v.title, text: v.text, link: v.link }).then(function(r){
+        docs = r.docs;
+        go(page);
+        return null;
+      }, function(e){ return errMsg(e, "Couldn't save it."); });
+    }
+  });
+}
+
 function openEditInvite(g){
   openForm({
     title: (g.invite ? "Edit Invite" : "Add Invite") + " · " + g.name,
@@ -1229,6 +1297,7 @@ fetch("/api/state", { credentials: "same-origin" }).then(function(r){
   me = st.me;
   gangs = st.gangs;
   dir = st.directory || [];
+  docs = st.docs || {};
   showApp();
   renderSidebar();
   go("home");
