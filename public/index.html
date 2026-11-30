@@ -231,6 +231,17 @@ a.btn-sm{display:inline-block;text-decoration:none}
       <div class="sub" id="sub-criminal-org" hidden></div>
     </div>
 
+    <div class="grp" id="coordWrap" hidden>
+      <div class="sec">GANG COORDINATORS</div>
+      <button class="nav" data-view="coord-info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Informations</span></button>
+      <button class="nav" data-view="coord-updates"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Updates</span></button>
+      <button class="nav" data-view="coord-invites"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Discord Invites</span></button>
+      <button class="nav" data-view="coord-todo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">To Do List</span></button>
+      <button class="nav" data-view="coord-punish"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Punishments</span></button>
+      <button class="nav" data-view="coord-history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Punishment History</span></button>
+      <button class="nav" data-view="coord-logs" id="navLogs" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Punishment Logs</span></button>
+    </div>
+
     <div class="grp" id="createWrap" hidden>
       <div class="sec">GANG CREATION TEAM</div>
       <button class="nav" data-view="create-gang">
@@ -342,8 +353,11 @@ var GROUPS = {
 };
 var INFO = {
   "server-rules": "Server Rules", "roleplay-rules": "Roleplay Rules", "gang-rules": "Gang Rules",
-  "tier-rules": "Tier Rules", "gang-documents": "Gang Documents"
+  "tier-rules": "Tier Rules", "gang-documents": "Gang Documents", "coord-info": "Informations"
 };
+var COORD = { "coord-info": 1, "coord-updates": 1, "coord-invites": 1, "coord-todo": 1, "coord-punish": 1, "coord-history": 1, "coord-logs": 1 };
+var COORD_TITLES = { "coord-updates": "Updates", "coord-invites": "Discord Invites", "coord-todo": "To Do List", "coord-punish": "Punishments", "coord-history": "Punishment History", "coord-logs": "Punishment Logs" };
+var PUNISH_TYPES = ["Warning", "Strike", "Suspension", "Ban", "Other"];
 var TYPE_IDS = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
 var CATS = [["cartels", "Cartel"], ["militia", "Militia"], ["motorcycle-clubs", "Motorcycle Club"], ["street-gang", "Street Gang"], ["criminal-org", "Criminal Org"]];
 var EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
@@ -360,6 +374,7 @@ var me = null;
 var gangs = [];
 var dir = [];
 var docs = {};
+var coord = null;
 var currentView = "home";
 
 function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
@@ -430,6 +445,10 @@ function renderSidebar(){
   show("gangsWrap", true);
   show("typesWrap", true);
   show("createWrap", me.canCreate);
+  show("coordWrap", !!coord);
+  show("navLogs", !!coord && me.isAdmin);
+  var lg = document.querySelector("#navLogs .t");
+  if (lg) lg.textContent = "Punishment Logs" + (coord && coord.pendingCount ? " (" + coord.pendingCount + ")" : "");
   show("myWrap", !me.canViewAll && gangs.length > 0);
   TYPE_IDS.forEach(function(t){
     var box = document.getElementById("sub-" + t);
@@ -958,7 +977,9 @@ function renderPage(view, kind, g){
   }
 
   title.textContent = has(INFO, view) ? INFO[view] : "Page";
+  if (has(COORD, view) && view !== "coord-info") { eye.textContent = "GANG COORDINATORS"; title.textContent = COORD_TITLES[view]; renderCoord(view, body); return; }
   if (has(INFO, view)) {
+    if (view === "coord-info") eye.textContent = "GANG COORDINATORS";
     var list2 = docs[view] || [];
     if (me.isAdmin) {
       var dbar = el("div", "bar");
@@ -1009,6 +1030,7 @@ function renderPage(view, kind, g){
 }
 
 function allowed(view){
+  if (has(COORD, view)) return !!coord && (view !== "coord-logs" || !!me.isAdmin);
   if (view === "home" || has(INFO, view)) return true;
   if (view === "create-gang") return me.canCreate;
   if (has(GROUPS, view)) return true;
@@ -1163,6 +1185,258 @@ function openTierChange(g, kind){
   });
 }
 
+function fmtDate(t){ return t ? new Date(t).toLocaleDateString() : ""; }
+function barWith(label, fn){
+  var bar = el("div", "bar");
+  var b = el("button", "btn-sm", label);
+  b.addEventListener("click", fn);
+  bar.appendChild(b);
+  return bar;
+}
+function emptyCard(text){
+  var c = el("section", "card");
+  c.appendChild(el("div", "empty empty-pad", text));
+  return c;
+}
+function showInvite(u){ return String(u).replace(/^https?:\/\//, ""); }
+
+function renderCoord(view, body){
+  if (view === "coord-updates") {
+    if (me.isAdmin) body.appendChild(barWith("+ Post Update", function(){ openPostUpdate(); }));
+    if (!coord.updates.length) body.appendChild(emptyCard("No updates yet."));
+    coord.updates.forEach(function(u){
+      var c = el("section", "card");
+      var h = el("div", "head");
+      h.appendChild(el("span", null, u.title.toUpperCase()));
+      h.appendChild(el("span", null, fmtDate(u.at)));
+      c.appendChild(h);
+      var tx = el("p", "note", u.text);
+      tx.style.whiteSpace = "pre-wrap"; tx.style.overflowWrap = "anywhere";
+      c.appendChild(tx);
+      if (me.isAdmin) {
+        var a = el("div", "actions");
+        var d = el("button", "btn-danger", "Delete");
+        d.addEventListener("click", function(){
+          if (!confirm("Delete this update?")) return;
+          api("DELETE", "/api/updates/" + u.id).then(function(r){ coord.updates = r.updates; go(view); }, function(e){ alert(errMsg(e, "Couldn't delete it.")); });
+        });
+        a.appendChild(d); c.appendChild(a);
+      }
+      body.appendChild(c);
+    });
+    return;
+  }
+
+  if (view === "coord-invites") {
+    var c = el("section", "card");
+    var h = el("div", "head");
+    h.appendChild(el("span", null, "DISCORD INVITES"));
+    h.appendChild(el("span", null, String(coord.invites.length)));
+    c.appendChild(h);
+    if (!coord.invites.length) c.appendChild(el("div", "empty empty-pad", "No gangs with invites yet."));
+    coord.invites.slice().sort(byName).forEach(function(g){
+      var row = el("div", "kv");
+      var line = el("span", null, "");
+      line.style.textTransform = "none"; line.style.letterSpacing = "0"; line.style.fontSize = ".95rem"; line.style.color = "var(--fg)"; line.style.overflowWrap = "anywhere";
+      line.appendChild(el("b", null, g.name));
+      line.appendChild(document.createTextNode(" | Invite : "));
+      var a = el("a", null, showInvite(g.invite));
+      a.href = g.invite; a.target = "_blank"; a.rel = "noopener noreferrer";
+      line.appendChild(a);
+      row.appendChild(line);
+      var cp = el("button", "btn-xs", "Copy");
+      cp.type = "button";
+      cp.addEventListener("click", function(){
+        copyText(g.invite).then(function(){ cp.textContent = "Copied!"; }, function(){ cp.textContent = "Copy failed"; });
+        setTimeout(function(){ cp.textContent = "Copy"; }, 2000);
+      });
+      row.appendChild(cp);
+      c.appendChild(row);
+    });
+    body.appendChild(c);
+    return;
+  }
+
+  if (view === "coord-todo") {
+    if (me.isAdmin) body.appendChild(barWith("+ Add Task", function(){ openAddTask(); }));
+    var tc = el("section", "card");
+    var th = el("div", "head");
+    var doneN = coord.todos.filter(function(t){ return t.done; }).length;
+    th.appendChild(el("span", null, "TO DO LIST"));
+    th.appendChild(el("span", null, doneN + " / " + coord.todos.length + " DONE"));
+    tc.appendChild(th);
+    if (!coord.todos.length) tc.appendChild(el("div", "empty empty-pad", "No tasks yet."));
+    coord.todos.forEach(function(t){
+      var row = el("div", "kv");
+      var left = el("span", null, "");
+      left.style.textTransform = "none"; left.style.letterSpacing = "0"; left.style.fontSize = ".95rem"; left.style.color = "var(--fg)";
+      var box = el("button", "rxbtn", t.done ? "☑" : "☐");
+      box.type = "button";
+      box.setAttribute("aria-label", t.done ? "Done" : "Mark as done");
+      box.style.fontSize = "1.3rem"; box.style.marginRight = "10px";
+      box.disabled = t.done && !me.isAdmin;
+      box.addEventListener("click", function(){
+        api("POST", "/api/todos/" + t.id + "/done", { done: !t.done }).then(function(r){ coord.todos = r.todos; go(view); }, function(e){ alert(errMsg(e, "Couldn't update it.")); });
+      });
+      left.appendChild(box);
+      var tx = el("span", null, t.text);
+      if (t.done) tx.style.textDecoration = "line-through";
+      left.appendChild(tx);
+      row.appendChild(left);
+      var right = el("span", null, "");
+      right.style.textTransform = "none"; right.style.letterSpacing = "0";
+      if (t.done) right.appendChild(document.createTextNode("Done by " + t.doneBy + " · " + fmtDate(t.doneAt) + " "));
+      if (me.isAdmin) {
+        var d = el("button", "btn-xs", "Delete");
+        d.addEventListener("click", function(){
+          if (!confirm("Delete this task?")) return;
+          api("DELETE", "/api/todos/" + t.id).then(function(r){ coord.todos = r.todos; go(view); }, function(e){ alert(errMsg(e, "Couldn't delete it.")); });
+        });
+        right.appendChild(d);
+      }
+      row.appendChild(right);
+      tc.appendChild(row);
+    });
+    body.appendChild(tc);
+    return;
+  }
+
+  if (view === "coord-punish") {
+    body.appendChild(barWith("+ New Punishment", function(){ openPunish(); }));
+    var pc = el("section", "card");
+    pc.appendChild(el("div", "empty empty-pad", "Submit a punishment with the Discord ID, username, type, reason and proof. It is sent to the owner for approval before it counts in the history."));
+    body.appendChild(pc);
+    return;
+  }
+
+  if (view === "coord-history") {
+    var hc = el("section", "card");
+    var hf = el("form", "cform");
+    var lab = el("label", null, "Member Discord ID");
+    var inp = el("input"); inp.maxLength = 24; inp.placeholder = "<@123456789012345678>";
+    lab.appendChild(inp);
+    hf.appendChild(lab);
+    var sb = el("button", "btn-sm", "Search"); sb.type = "submit";
+    hf.appendChild(sb);
+    hc.appendChild(hf);
+    body.appendChild(hc);
+    var out = el("div");
+    body.appendChild(out);
+    hf.addEventListener("submit", function(e){
+      e.preventDefault();
+      out.textContent = "";
+      var id = fixId(inp.value).toLowerCase();
+      if (!validId(id)) { out.appendChild(emptyCard("Enter a valid Discord ID, like <@123456789012345678>.")); return; }
+      var list = coord.punishments.filter(function(p){ return p.status === "approved" && p.discordId.toLowerCase() === id; });
+      if (!list.length) { out.appendChild(emptyCard("No punishment history for this member.")); return; }
+      var gc = el("section", "card");
+      var gh = el("div", "head");
+      gh.appendChild(el("span", null, "PUNISHMENTS"));
+      gh.appendChild(el("span", null, String(list.length)));
+      gc.appendChild(gh);
+      var grid = el("div", "mgrid");
+      list.slice().sort(function(a, b){ return b.at - a.at; }).forEach(function(p){
+        grid.appendChild(mediaItem([["Username", p.name], ["Type", p.type], ["Reason", p.reason], ["Given by", p.by], ["Date", fmtDate(p.at)]], p.img, null));
+      });
+      gc.appendChild(grid);
+      out.appendChild(gc);
+    });
+    return;
+  }
+
+  if (view === "coord-logs") {
+    var pend = coord.punishments.filter(function(p){ return p.status === "pending"; });
+    var rest = coord.punishments.filter(function(p){ return p.status !== "pending"; });
+    function section(title, list, withActions){
+      var c = el("section", "card");
+      var h = el("div", "head");
+      h.appendChild(el("span", null, title));
+      h.appendChild(el("span", null, String(list.length)));
+      c.appendChild(h);
+      if (!list.length) { c.appendChild(el("div", "empty empty-pad", "Nothing here.")); return c; }
+      var grid = el("div", "mgrid");
+      list.slice().sort(function(a, b){ return b.at - a.at; }).forEach(function(p){
+        var rows = [["Discord ID", p.discordId], ["Username", p.name], ["Type", p.type], ["Reason", p.reason], ["Submitted by", p.by], ["Date", fmtDate(p.at)]];
+        if (!withActions) rows.push(["Status", p.status === "approved" ? "Approved" : "Denied"]);
+        var item = mediaItem(rows, p.img, null);
+        if (withActions) {
+          var act = el("div", "actions");
+          [["approved", "Approve", "btn-sm"], ["denied", "Deny", "btn-danger"]].forEach(function(x){
+            var b = el("button", x[2], x[1]);
+            b.type = "button";
+            b.addEventListener("click", function(){
+              b.disabled = true;
+              api("POST", "/api/punishments/" + p.id + "/review", { decision: x[0] }).then(function(r){
+                coord.punishments = r.punishments; coord.pendingCount = r.pendingCount;
+                renderSidebar(); go("coord-logs");
+              }, function(e){ b.disabled = false; alert(errMsg(e, "Couldn't save that.")); });
+            });
+            act.appendChild(b);
+          });
+          item.appendChild(act);
+        }
+        grid.appendChild(item);
+      });
+      c.appendChild(grid);
+      return c;
+    }
+    body.appendChild(section("WAITING FOR APPROVAL", pend, true));
+    body.appendChild(section("REVIEWED", rest, false));
+    return;
+  }
+}
+
+function openPostUpdate(){
+  openForm({
+    title: "Post Update", submit: "Post",
+    fields: [{ key: "title", label: "Title", maxlength: 80 }, { key: "text", label: "Update", type: "textarea", maxlength: 3000 }],
+    onSubmit: function(v){
+      if (!v.title || !v.text) return "Enter a title and the update text.";
+      return api("POST", "/api/updates", { title: v.title, text: v.text }).then(function(r){ coord.updates = r.updates; go("coord-updates"); return null; },
+        function(e){ return errMsg(e, "Couldn't post it."); });
+    }
+  });
+}
+function openAddTask(){
+  openForm({
+    title: "Add Task", submit: "Add Task",
+    fields: [{ key: "text", label: "What needs to be done", maxlength: 300 }],
+    onSubmit: function(v){
+      if (!v.text) return "Enter the task.";
+      return api("POST", "/api/todos", { text: v.text }).then(function(r){ coord.todos = r.todos; go("coord-todo"); return null; },
+        function(e){ return errMsg(e, "Couldn't add it."); });
+    }
+  });
+}
+function openPunish(){
+  openForm({
+    title: "New Punishment", submit: "Submit",
+    fields: [
+      { key: "id", label: "Discord ID", maxlength: 24 },
+      { key: "name", label: "Username", maxlength: 40 },
+      { key: "type", label: "Punishment type", type: "select", options: [{ value: "", label: "Select a type" }].concat(PUNISH_TYPES.map(function(t){ return { value: t, label: t }; })) },
+      { key: "reason", label: "Reason", type: "textarea", maxlength: 500 },
+      { key: "shot", label: "Proof", type: "file" }
+    ],
+    onSubmit: function(v){
+      var id = fixId(v.id);
+      if (!validId(id)) return "The Discord ID must look like <@123456789012345678>.";
+      if (!v.name) return "Enter the username.";
+      if (PUNISH_TYPES.indexOf(v.type) === -1) return "Select the punishment type.";
+      if (!v.reason) return "Enter the reason.";
+      if (!v.shot) return "Add the proof screenshot.";
+      return compress(v.shot).then(function(blob){
+        return api("POST", "/api/punish-img", undefined, { rawType: "image/jpeg", rawBody: blob });
+      }).then(function(r){
+        return api("POST", "/api/punishments", { discordId: id, name: v.name, type: v.type, reason: v.reason, img: r.id });
+      }).then(function(){
+        alert("Submitted. It will count in the history once the owner approves it.");
+        return null;
+      }, function(e){ return errMsg(e, "Couldn't submit it. Try again."); });
+    }
+  });
+}
+
 function openAddDoc(page){
   openForm({
     title: "Add Document · " + INFO[page],
@@ -1298,6 +1572,7 @@ fetch("/api/state", { credentials: "same-origin" }).then(function(r){
   gangs = st.gangs;
   dir = st.directory || [];
   docs = st.docs || {};
+  coord = st.coord || null;
   showApp();
   renderSidebar();
   go("home");
