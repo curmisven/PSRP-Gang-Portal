@@ -377,6 +377,8 @@ var docs = {};
 var coord = null;
 var currentView = "home";
 
+/* coordinators and the creation team open the overview; gang members open the recruitment message */
+function landing(g){ return (me.canViewAll ? "gang:" : "recruitment:") + g.id; }
 function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
 function upsert(g){
   var d = { id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours };
@@ -415,7 +417,7 @@ document.getElementById("menu").addEventListener("click", function(){ side.class
 scrim.addEventListener("click", closeMenu);
 
 function navKey(view){
-  var mm = /^(roster|ymaps|eup|vehicles|invite):(.+)$/.exec(view);
+  var mm = /^(roster|ymaps|eup|vehicles|invite|recruitment):(.+)$/.exec(view);
   if (mm) return "gang:" + mm[2];
   return view;
 }
@@ -438,7 +440,7 @@ function gangNav(g){
   var b = el("button", "nav");
   b.setAttribute("data-view", "gang:" + g.id);
   b.appendChild(el("span", "t", g.name));
-  b.addEventListener("click", function(){ go("gang:" + g.id); });
+  b.addEventListener("click", function(){ go(landing(g)); });
   return b;
 }
 function renderSidebar(){
@@ -508,7 +510,7 @@ function lbCard(list, sub, ctx){
     }
     r.appendChild(left);
     r.appendChild(el("span", null, String(g.hours)));
-    if (full) r.addEventListener("click", function(){ go("gang:" + g.id); });
+    if (full) r.addEventListener("click", function(){ go(landing(full)); });
     c.appendChild(r);
   });
   return c;
@@ -530,7 +532,8 @@ function gangTabs(g, active){
    ["ymaps", "YMaps (" + g.ymaps.length + ")", "ymaps:" + g.id],
    ["eup", "EUP (" + g.eup.length + ")", "eup:" + g.id],
    ["vehicles", "Vehicles (" + g.vehicles.length + ")", "vehicles:" + g.id],
-   ["invite", "Discord Invite", "invite:" + g.id]].forEach(function(x){
+   ["invite", "Discord Invite", "invite:" + g.id],
+   ["recruitment", "Recruitment Message", "recruitment:" + g.id]].forEach(function(x){
     var b = el("button", "tab" + (active === x[0] ? " active" : ""), x[1]);
     b.type = "button";
     b.addEventListener("click", function(){ go(x[2]); });
@@ -876,6 +879,41 @@ function renderPage(view, kind, g){
     return;
   }
 
+  if (kind === "recruitment") {
+    eye.textContent = g.name.toUpperCase();
+    title.textContent = "Recruitment Message";
+    body.appendChild(gangTabs(g, "recruitment"));
+    var rc = el("section", "card");
+    var rh = el("div", "head");
+    rh.appendChild(el("span", null, "RECRUITMENT MESSAGE"));
+    rh.appendChild(el("span", null, ""));
+    rc.appendChild(rh);
+    var ract = el("div", "actions");
+    if (g.recruitment) {
+      var rt = el("p", "note", g.recruitment);
+      rt.style.whiteSpace = "pre-wrap"; rt.style.overflowWrap = "anywhere"; rt.style.fontSize = ".95rem"; rt.style.color = "var(--fg)";
+      rc.appendChild(rt);
+      var rcp = el("button", "btn-sm", "Copy message");
+      rcp.type = "button";
+      rcp.addEventListener("click", function(){
+        copyText(g.recruitment).then(function(){ rcp.textContent = "Copied!"; }, function(){ rcp.textContent = "Copy failed, select the text and copy it"; });
+        setTimeout(function(){ rcp.textContent = "Copy message"; }, 2000);
+      });
+      ract.appendChild(rcp);
+    } else {
+      rc.appendChild(el("div", "empty empty-pad", "No recruitment message yet."));
+    }
+    if (g.canEdit) {
+      var red = el(g.recruitment ? "button" : "button", g.recruitment ? "btn-ghost" : "btn-sm", g.recruitment ? "Edit message" : "Add message");
+      red.type = "button";
+      red.addEventListener("click", function(){ openEditRecruitment(g); });
+      ract.appendChild(red);
+    }
+    if (ract.children.length) rc.appendChild(ract);
+    body.appendChild(rc);
+    return;
+  }
+
   if (kind === "invite") {
     eye.textContent = g.name.toUpperCase();
     title.textContent = "Discord Invite";
@@ -1049,7 +1087,7 @@ function go(view, fresh){
   if (!fresh && coord && has(COORD, view)) { refreshCoord().then(function(){ go(view, true); }); return; }
   flushRoster(false);
   var g = null, kind = null;
-  var mm = /^(gang|roster|ymaps|eup|vehicles|invite):(.+)$/.exec(view);
+  var mm = /^(gang|roster|ymaps|eup|vehicles|invite|recruitment):(.+)$/.exec(view);
   if (mm) { kind = mm[1]; g = findGang(mm[2]); if (!g) { view = "home"; kind = null; } }
   else if (!allowed(view)) view = "home";
   currentView = view;
@@ -1466,6 +1504,24 @@ function openAddDoc(page){
       }, function(e){ return errMsg(e, "Couldn't save it."); });
     }
   });
+}
+
+function openEditRecruitment(g){
+  openForm({
+    title: "Recruitment Message · " + g.name,
+    submit: "Save Message",
+    fields: [{ key: "text", label: "Message", type: "textarea", maxlength: 2000 }],
+    onSubmit: function(v){
+      if (!v.text) return "Enter the recruitment message.";
+      return api("PUT", "/api/gangs/" + g.id + "/recruitment", { text: v.text }).then(function(gv){
+        upsert(gv);
+        go("recruitment:" + g.id);
+        return null;
+      }, function(e){ return errMsg(e, "Couldn't save the message."); });
+    }
+  });
+  var ta = form.querySelector("textarea");
+  if (ta) { ta.rows = 10; ta.value = g.recruitment || ""; }
 }
 
 function openEditInvite(g){
