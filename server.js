@@ -56,7 +56,7 @@ function save() {
 /* ---------- constants & validation ---------- */
 const TYPES = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
 const INFO_PAGES = ["server-rules", "roleplay-rules", "gang-rules", "tier-rules", "gang-documents", "coord-info"];
-const PUNISH_TYPES = ["Warning", "Strike", "Suspension", "Ban", "Other"];
+const PUNISH_TYPES = ["Strike 1", "Strike 2", "Strike 3", "Terminated", "Blacklist"];
 const EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
 const KINDS = {
   ymaps: { fields: { postal: 20 } },
