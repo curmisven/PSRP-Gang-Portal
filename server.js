@@ -19,6 +19,7 @@ const GUILD_ID = process.env.DISCORD_GUILD_ID || "";
 const ids = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
 const ROLE_COORDINATOR = ids(process.env.ROLE_COORDINATOR);   // Gang Coordinators
 const ROLE_CREATION = ids(process.env.ROLE_CREATION);         // Gang Creation Team
+const ADMIN_IDS = ids(process.env.ADMIN_IDS);                   // Discord user IDs allowed to add documents
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const DISCORD_API = (process.env.DISCORD_API_BASE || "https://discord.com/api/v10").replace(/\/+$/, "");
 const DISCORD_AUTH_URL = process.env.DISCORD_AUTH_URL || "https://discord.com/oauth2/authorize";
@@ -28,6 +29,7 @@ const ORIGIN = new URL(PUBLIC_URL).origin;
 
 if (!CLIENT_ID || !CLIENT_SECRET || !GUILD_ID) console.warn("WARNING: DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and DISCORD_GUILD_ID must all be set, or nobody can sign in.");
 if (!ROLE_COORDINATOR.length) console.warn("WARNING: ROLE_COORDINATOR is not set, so nobody can promote, demote or remove gangs.");
+if (!ADMIN_IDS.length) console.warn("WARNING: ADMIN_IDS is not set, so nobody can add documents.");
 if (!ROLE_CREATION.length) console.warn("WARNING: ROLE_CREATION is not set, so nobody can create gangs.");
 
 /* ---------- storage ---------- */
@@ -40,6 +42,7 @@ try {
   if (e.code !== "ENOENT") { console.error("Could not read " + DB_FILE + ": " + e.message + ". Refusing to start so no data is overwritten."); process.exit(1); }
 }
 db.gangs = Array.isArray(db.gangs) ? db.gangs : [];
+db.docs = db.docs && typeof db.docs === "object" ? db.docs : {};
 db.imgs = db.imgs && typeof db.imgs === "object" ? db.imgs : {};
 function save() {
   const tmp = DB_FILE + ".tmp";
@@ -49,6 +52,7 @@ function save() {
 
 /* ---------- constants & validation ---------- */
 const TYPES = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
+const INFO_PAGES = ["server-rules", "roleplay-rules", "gang-rules", "tier-rules", "gang-documents"];
 const EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
 const KINDS = {
   ymaps: { fields: { postal: 20 } },
@@ -96,6 +100,7 @@ function getSession(req) {
 const hasAny = (roles, wanted) => wanted.some((r) => roles.indexOf(r) !== -1);
 const isCoordinator = (s) => hasAny(s.roles, ROLE_COORDINATOR);
 const canCreate = (s) => hasAny(s.roles, ROLE_CREATION);
+const isAdmin = (s) => ADMIN_IDS.indexOf(s.userId) !== -1;
 const canViewAll = (s) => isCoordinator(s) || canCreate(s);
 const canEdit = (s, g) => s.roles.indexOf(g.commandRoleId) !== -1;
 const isMember = (s, g) => {
@@ -231,10 +236,42 @@ async function handleApi(req, res, url, s) {
 
   if (method === "GET" && p === "/api/state") {
     return sendJson(res, 200, {
-      me: { id: s.userId, name: s.name, avatar: s.avatar, canCreate: canCreate(s), isCoordinator: isCoordinator(s), canViewAll: canViewAll(s) },
+      me: { id: s.userId, name: s.name, avatar: s.avatar, canCreate: canCreate(s), isCoordinator: isCoordinator(s), canViewAll: canViewAll(s), isAdmin: isAdmin(s) },
+      docs: db.docs,
       gangs: db.gangs.filter((g) => canView(s, g)).map((g) => view(g, s)),
       directory: db.gangs.map((g) => ({ id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours }))
     });
+  }
+
+  m = /^\/api\/docs\/([a-z-]+)(?:\/([a-f0-9]{16}))?$/.exec(p);
+  if (m && INFO_PAGES.indexOf(m[1]) !== -1) {
+    if (!isAdmin(s)) return fail(res, 403, "Only the portal owner can change documents.");
+    const list = (db.docs[m[1]] = Array.isArray(db.docs[m[1]]) ? db.docs[m[1]] : []);
+    if (method === "POST" && !m[2]) {
+      const b = await readJson(req);
+      const title = str(b.title, 80);
+      const text = b.text == null || b.text === "" ? "" : str(b.text, 3000);
+      let link = "";
+      if (b.link != null && b.link !== "") {
+        link = str(b.link, 300);
+        let okLink = false;
+        try { const u = new URL(link); okLink = u.protocol === "https:" || u.protocol === "http:"; } catch (e) {}
+        if (!okLink) return fail(res, 400, "The link must start with https://");
+      }
+      if (!title) return fail(res, 400, "Enter a title.");
+      if (text === null) return fail(res, 400, "The text is too long.");
+      if (!text && !link) return fail(res, 400, "Add some text or a link.");
+      if (list.length >= 100) return fail(res, 400, "Too many documents on this page.");
+      list.push({ id: uid(), title, text, link, at: Date.now(), by: s.name });
+      save();
+      return sendJson(res, 200, { docs: db.docs });
+    }
+    if (method === "DELETE" && m[2]) {
+      db.docs[m[1]] = list.filter((d) => d.id !== m[2]);
+      save();
+      return sendJson(res, 200, { docs: db.docs });
+    }
+    return fail(res, 405, "Not allowed.");
   }
 
   if (method === "POST" && p === "/api/logout") {
