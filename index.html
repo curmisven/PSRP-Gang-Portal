@@ -37,6 +37,7 @@ button{font:inherit;color:inherit}
 .nav{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-radius:10px;padding:10px 12px;font-size:.9rem;color:var(--muted);cursor:pointer;text-align:left;position:relative}
 .nav:hover{background:var(--hover);color:var(--fg)}
 .nav svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav.active{color:#c084fc;background:linear-gradient(90deg,rgba(168,85,247,.16),transparent)}
 .nav.active::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:3px;background:linear-gradient(#a855f7,#ec4899)}
 .nav .chev{margin-left:auto;width:16px;height:16px;transition:transform .15s}
@@ -44,7 +45,7 @@ button{font:inherit;color:inherit}
 .sub{display:flex;flex-direction:column;gap:2px;padding:2px 0 6px}
 .sub .nav{padding:9px 12px 9px 24px;font-size:.85rem}
 .sub .nav::after{content:"";width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;order:-1;flex:none;opacity:.7}
-.sub .nav.active::before{left:-12px}
+.sub .sub{padding:0 0 4px 14px}
 .scrim{display:none}
 
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -63,12 +64,44 @@ button{font:inherit;color:inherit}
 .hero{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:28px 32px;margin-bottom:24px}
 .eyebrow{font-size:.7rem;letter-spacing:.3em;color:var(--muted);margin-bottom:6px}
 .hero h2{margin:0;font-size:clamp(1.5rem,5vw,2.2rem);font-weight:800;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px 24px;min-height:150px}
-.head{display:flex;justify-content:space-between;font-size:.72rem;letter-spacing:.25em;color:var(--muted);margin-bottom:36px}
-.lb-row{display:grid;grid-template-columns:70px 1fr 90px;gap:12px;padding:10px 4px;font-size:.9rem}
-.lb-th{font-size:.68rem;letter-spacing:.25em;color:var(--muted);border-bottom:1px solid var(--bd);padding-bottom:12px}
-.lb-row span:last-child{text-align:right}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px 24px;min-height:150px;margin-bottom:20px}
+.head{display:flex;justify-content:space-between;font-size:.72rem;letter-spacing:.25em;color:var(--muted);margin-bottom:28px}
 .empty{text-align:center;color:var(--muted);font-size:.9rem}
+.empty-pad{padding:36px 0 12px}
+
+/* buttons / bars */
+.bar{display:flex;justify-content:flex-end;margin-bottom:16px}
+.btn-sm{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:600;font-size:.9rem;cursor:pointer}
+.btn-sm:hover{background:var(--accent-h)}
+.btn-ghost{background:none;border:1px solid var(--bd);border-radius:8px;padding:10px 18px;font-size:.9rem;cursor:pointer}
+.btn-ghost:hover{background:var(--hover)}
+.btn-danger{background:none;border:1px solid #7f1d1d;color:#f87171;border-radius:8px;padding:10px 18px;font-size:.9rem;cursor:pointer}
+.btn-danger:hover{background:rgba(248,113,113,.1)}
+
+/* leaderboard */
+.lb-row{display:grid;grid-template-columns:1fr 90px;gap:12px;padding:12px 4px;font-size:.9rem;align-items:center}
+.lb-row>:last-child{text-align:right}
+.lb-th{font-size:.68rem;letter-spacing:.25em;color:var(--muted);border-bottom:1px solid var(--bd);padding-bottom:12px}
+.lb-item{width:100%;background:none;border:0;border-bottom:1px solid var(--bd);border-radius:0;text-align:left;cursor:pointer}
+.lb-item:hover{background:var(--hover)}
+.lb-name b{display:block;overflow-wrap:anywhere}
+.lb-name small{color:var(--muted);font-size:.78rem;overflow-wrap:anywhere}
+
+/* gang page */
+.kv{display:grid;grid-template-columns:140px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd);font-size:.95rem}
+.kv span:first-child{color:var(--muted);font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;padding-top:2px}
+.kv span:last-child{overflow-wrap:anywhere}
+.actions{margin-top:22px;display:flex;gap:10px}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
+.mbox{width:100%;max-width:420px;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:26px}
+.mbox h3{margin:0 0 18px;font-size:1.1rem}
+.mbox label{display:block;font-size:.75rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+.mbox input{display:block;width:100%;margin-top:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:11px 12px;font:inherit;font-size:.95rem;text-transform:none;letter-spacing:0}
+.mbox input:focus{outline:2px solid var(--accent);outline-offset:0}
+.merr{min-height:1.2em;color:#f87171;font-size:.85rem;margin-bottom:8px}
+.mact{display:flex;justify-content:flex-end;gap:10px}
 
 @media(max-width:800px){
   .side{position:fixed;left:0;top:0;bottom:0;z-index:30;transform:translateX(-100%);transition:transform .2s}
@@ -79,6 +112,7 @@ button{font:inherit;color:inherit}
   .top{padding:12px 16px}
   .dash{padding:20px 16px}
   .user span:last-child{display:none}
+  .kv{grid-template-columns:100px 1fr}
 }
 </style>
 </head>
@@ -101,23 +135,13 @@ button{font:inherit;color:inherit}
   <aside class="side" id="side">
     <div class="brand grad">PSRP<small>GANG PORTAL</small></div>
     <div class="sec">DASHBOARD</div>
-    <button class="nav active" data-view="home">
-      <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home
+
+    <button class="nav" data-view="home">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span class="t">Home</span>
     </button>
-    <button class="nav" id="gangsBtn" aria-expanded="false">
-      <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6"/><circle cx="17.500" cy="9" r="2.500"/><path d="M17 14c2.700 0 4.500 1.800 4.500 4.500"/></svg>Gangs
-      <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-    <div class="sub" id="gangsSub" hidden>
-      <button class="nav" data-view="tier-1">Tier 1 Gangs</button>
-      <button class="nav" data-view="tier-2">Tier 2 Gangs</button>
-      <button class="nav" data-view="tier-3">Tier 3 Gangs</button>
-    </div>
-    <button class="nav" data-view="leaderboard">
-      <svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H4v1a3 3 0 003 3"/><path d="M16 6h4v1a3 3 0 01-3 3"/><path d="M12 13v4"/><path d="M8 20h8"/><path d="M10 17h4"/></svg>Leaderboard
-    </button>
+
     <button class="nav" id="infoBtn" aria-expanded="false">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>Information
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span class="t">Information</span>
       <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
     </button>
     <div class="sub" id="infoSub" hidden>
@@ -126,6 +150,35 @@ button{font:inherit;color:inherit}
       <button class="nav" data-view="gang-rules">Gang Rules</button>
       <button class="nav" data-view="tier-rules">Tier Rules</button>
       <button class="nav" data-view="gang-documents">Gang Documents</button>
+    </div>
+
+    <button class="nav" data-view="leaderboard">
+      <svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H4v1a3 3 0 003 3"/><path d="M16 6h4v1a3 3 0 01-3 3"/><path d="M12 13v4"/><path d="M8 20h8"/><path d="M10 17h4"/></svg><span class="t">Leaderboard</span>
+    </button>
+
+    <button class="nav" id="gangsBtn" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.7 0 4.5 1.8 4.5 4.5"/></svg><span class="t">Gangs</span>
+      <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="sub" id="gangsSub" hidden>
+      <button class="nav" data-view="tier-1">Tier 1 Gangs</button>
+      <button class="nav" data-view="tier-2">Tier 2 Gangs</button>
+      <button class="nav" data-view="tier-3">Tier 3 Gangs</button>
+
+      <button class="nav" data-view="cartels" data-type aria-expanded="false"><span class="t">Cartels</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="sub" id="sub-cartels" hidden></div>
+
+      <button class="nav" data-view="militia" data-type aria-expanded="false"><span class="t">Militia</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="sub" id="sub-militia" hidden></div>
+
+      <button class="nav" data-view="motorcycle-clubs" data-type aria-expanded="false"><span class="t">Motorcycle Clubs</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="sub" id="sub-motorcycle-clubs" hidden></div>
+
+      <button class="nav" data-view="street-gang" data-type aria-expanded="false"><span class="t">Street Gang</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="sub" id="sub-street-gang" hidden></div>
+
+      <button class="nav" data-view="criminal-org" data-type aria-expanded="false"><span class="t">Criminal Org</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="sub" id="sub-criminal-org" hidden></div>
     </div>
   </aside>
 
@@ -156,20 +209,26 @@ button{font:inherit;color:inherit}
       </div>
       <div id="v-page" hidden>
         <section class="hero">
-          <div class="eyebrow">PSRP | GANG PORTAL</div>
+          <div class="eyebrow" id="pageEye">PSRP | GANG PORTAL</div>
           <h2 id="pageTitle">Page</h2>
         </section>
-        <section class="card" id="pageEmpty">
-          <div class="empty" style="padding-top:40px">Nothing here yet.</div>
-        </section>
-        <section class="card" id="lb" hidden>
-          <div class="head"><span>LEADERBOARD</span><span id="lbSub">ALL TIERS</span></div>
-          <div class="lb-row lb-th"><span>RANK</span><span>GANG</span><span>POINTS</span></div>
-          <div class="empty" style="padding:36px 0 12px">No gangs ranked yet.</div>
-        </section>
+        <div id="pageBody"></div>
       </div>
     </main>
   </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <form class="mbox" id="gangForm" autocomplete="off">
+    <h3 id="mTitle">Add Gang</h3>
+    <label>Gang name<input id="fName" maxlength="40" required></label>
+    <label>Gang owner<input id="fOwner" maxlength="40" required></label>
+    <div class="merr" id="fErr"></div>
+    <div class="mact">
+      <button type="button" class="btn-ghost" id="mCancel">Cancel</button>
+      <button type="submit" class="btn-sm">Add Gang</button>
+    </div>
+  </form>
 </div>
 
 <script>
@@ -177,6 +236,7 @@ var CLIENT_ID = "1576991603351101450";
 var root = document.documentElement;
 var themeBtn = document.getElementById("theme");
 
+/* ---------- theme ---------- */
 function setTheme(t){
   root.setAttribute("data-theme", t);
   themeBtn.textContent = t === "light" ? "☀" : "☾";
@@ -189,57 +249,246 @@ themeBtn.addEventListener("click", function(){ setTheme(root.getAttribute("data-
 
 document.addEventListener("keydown", function(e){
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("q").focus(); }
+  if (e.key === "Escape") closeModal();
 });
 
+/* ---------- discord login ---------- */
 document.getElementById("loginBtn").addEventListener("click", function(){
   var redirect = encodeURIComponent(location.origin + location.pathname);
   location.href = "https://discord.com/oauth2/authorize?client_id=" + CLIENT_ID +
     "&response_type=token&redirect_uri=" + redirect + "&scope=identify";
 });
 
-/* navigation */
+/* ---------- data ---------- */
+var GROUPS = {
+  "tier-1": { label: "Tier 1 Gangs", type: false },
+  "tier-2": { label: "Tier 2 Gangs", type: false },
+  "tier-3": { label: "Tier 3 Gangs", type: false },
+  "cartels": { label: "Cartels", type: true },
+  "militia": { label: "Militia", type: true },
+  "motorcycle-clubs": { label: "Motorcycle Clubs", type: true },
+  "street-gang": { label: "Street Gang", type: true },
+  "criminal-org": { label: "Criminal Org", type: true }
+};
+var INFO = {
+  "server-rules": "Server Rules", "roleplay-rules": "Roleplay Rules", "gang-rules": "Gang Rules",
+  "tier-rules": "Tier Rules", "gang-documents": "Gang Documents"
+};
+var TYPE_IDS = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
+var has = function(o, k){ return Object.prototype.hasOwnProperty.call(o, k); };
+
+var gangs = [];
+try {
+  var raw = JSON.parse(localStorage.getItem("psrp-gangs") || "[]");
+  if (Array.isArray(raw)) gangs = raw.filter(function(g){
+    return g && typeof g.id === "string" && typeof g.name === "string" && typeof g.owner === "string" && has(GROUPS, g.group);
+  }).map(function(g){ return { id: g.id, name: g.name, owner: g.owner, group: g.group, hours: Number(g.hours) || 0 }; });
+} catch (e) { gangs = []; }
+function saveGangs(){ try { localStorage.setItem("psrp-gangs", JSON.stringify(gangs)); } catch (e) {} }
+function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
+
+function el(tag, cls, text){
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+/* ---------- navigation ---------- */
 var side = document.getElementById("side");
 var scrim = document.getElementById("scrim");
-var navs = document.querySelectorAll(".nav[data-view]");
-var groups = document.querySelectorAll(".nav[aria-expanded]");
-var lbTitles = { "tier-1": "TIER 1", "tier-2": "TIER 2", "tier-3": "TIER 3", "leaderboard": "ALL TIERS" };
+var currentView = "home";
 
 function setOpen(btn, open){
   btn.setAttribute("aria-expanded", open ? "true" : "false");
   btn.nextElementSibling.hidden = !open;
 }
-groups.forEach(function(b){ b.addEventListener("click", function(){ setOpen(b, b.nextElementSibling.hidden); }); });
+["infoBtn", "gangsBtn"].forEach(function(id){
+  var b = document.getElementById(id);
+  b.addEventListener("click", function(){ setOpen(b, b.nextElementSibling.hidden); });
+});
 
 function closeMenu(){ side.classList.remove("open"); scrim.classList.remove("open"); }
 document.getElementById("menu").addEventListener("click", function(){ side.classList.add("open"); scrim.classList.add("open"); });
 scrim.addEventListener("click", closeMenu);
 
-function go(view){
-  var isHome = view === "home";
-  document.getElementById("v-home").hidden = !isHome;
-  document.getElementById("v-page").hidden = isHome;
-  var title = "";
-  navs.forEach(function(n){
+function setActive(view){
+  document.querySelectorAll(".nav[data-view]").forEach(function(n){
     var on = n.getAttribute("data-view") === view;
     n.classList.toggle("active", on);
     if (on) {
-      title = n.textContent.trim();
       var sub = n.closest(".sub");
-      if (sub) setOpen(sub.previousElementSibling, true);
+      while (sub) {
+        setOpen(sub.previousElementSibling, true);
+        sub = sub.parentElement ? sub.parentElement.closest(".sub") : null;
+      }
     }
   });
-  if (!isHome) {
-    document.getElementById("pageTitle").textContent = title;
-    var hasLb = Object.prototype.hasOwnProperty.call(lbTitles, view);
-    document.getElementById("lb").hidden = !hasLb;
-    document.getElementById("pageEmpty").hidden = hasLb;
-    if (hasLb) document.getElementById("lbSub").textContent = lbTitles[view];
+}
+
+function renderSidebar(){
+  TYPE_IDS.forEach(function(t){
+    var box = document.getElementById("sub-" + t);
+    box.textContent = "";
+    gangs.filter(function(g){ return g.group === t; }).forEach(function(g){
+      var b = el("button", "nav");
+      b.setAttribute("data-view", "gang:" + g.id);
+      b.appendChild(el("span", "t", g.name));
+      b.addEventListener("click", function(){ go("gang:" + g.id); });
+      box.appendChild(b);
+    });
+  });
+  setActive(currentView);
+}
+
+function sorted(list){
+  return list.slice().sort(function(a, b){ return (b.hours - a.hours) || a.name.localeCompare(b.name); });
+}
+
+function lbCard(list, sub, showGroup){
+  var c = el("section", "card");
+  var h = el("div", "head");
+  h.appendChild(el("span", null, "LEADERBOARD"));
+  h.appendChild(el("span", null, sub));
+  c.appendChild(h);
+  var th = el("div", "lb-row lb-th");
+  th.appendChild(el("span", null, "GANG"));
+  th.appendChild(el("span", null, "HOURS"));
+  c.appendChild(th);
+  if (!list.length) { c.appendChild(el("div", "empty empty-pad", "No gangs added yet.")); return c; }
+  sorted(list).forEach(function(g){
+    var r = el("button", "lb-row lb-item");
+    var left = el("span", "lb-name");
+    left.appendChild(el("b", null, g.name));
+    left.appendChild(el("small", null, (showGroup ? GROUPS[g.group].label + " · " : "") + "Owner: " + g.owner));
+    r.appendChild(left);
+    r.appendChild(el("span", null, String(g.hours)));
+    r.addEventListener("click", function(){ go("gang:" + g.id); });
+    c.appendChild(r);
+  });
+  return c;
+}
+
+function renderPage(view, g){
+  var body = document.getElementById("pageBody");
+  body.textContent = "";
+  var eye = document.getElementById("pageEye");
+  var title = document.getElementById("pageTitle");
+  eye.textContent = "PSRP | GANG PORTAL";
+
+  if (g) {
+    eye.textContent = GROUPS[g.group].label.toUpperCase();
+    title.textContent = g.name;
+    var card = el("section", "card");
+    [["Gang name", g.name], ["Owner", g.owner], ["Group", GROUPS[g.group].label], ["Hours", String(g.hours)]].forEach(function(p){
+      var row = el("div", "kv");
+      row.appendChild(el("span", null, p[0]));
+      row.appendChild(el("span", null, p[1]));
+      card.appendChild(row);
+    });
+    var act = el("div", "actions");
+    var back = el("button", "btn-ghost", "Back to " + GROUPS[g.group].label);
+    back.addEventListener("click", function(){ go(g.group); });
+    var del = el("button", "btn-danger", "Remove gang");
+    del.addEventListener("click", function(){
+      if (!confirm("Remove " + g.name + "?")) return;
+      gangs = gangs.filter(function(x){ return x.id !== g.id; });
+      saveGangs();
+      renderSidebar();
+      go(g.group);
+    });
+    act.appendChild(back);
+    act.appendChild(del);
+    card.appendChild(act);
+    body.appendChild(card);
+    return;
   }
+
+  if (has(GROUPS, view)) {
+    title.textContent = GROUPS[view].label;
+    var bar = el("div", "bar");
+    var add = el("button", "btn-sm", "+ Add Gang");
+    add.addEventListener("click", function(){ openModal(view); });
+    bar.appendChild(add);
+    body.appendChild(bar);
+    body.appendChild(lbCard(gangs.filter(function(x){ return x.group === view; }), GROUPS[view].label.toUpperCase(), false));
+    return;
+  }
+
+  if (view === "leaderboard") {
+    title.textContent = "Leaderboard";
+    body.appendChild(lbCard(gangs, "ALL GANGS", true));
+    return;
+  }
+
+  title.textContent = has(INFO, view) ? INFO[view] : "Page";
+  var empty = el("section", "card");
+  empty.appendChild(el("div", "empty empty-pad", "Nothing here yet."));
+  body.appendChild(empty);
+}
+
+function go(view){
+  var g = null;
+  if (view.indexOf("gang:") === 0) { g = findGang(view.slice(5)); if (!g) view = "home"; }
+  currentView = view;
+  var isHome = view === "home";
+  document.getElementById("v-home").hidden = !isHome;
+  document.getElementById("v-page").hidden = isHome;
+  setActive(view);
+  if (!isHome) renderPage(view, g);
   window.scrollTo(0, 0);
   closeMenu();
 }
-navs.forEach(function(n){ n.addEventListener("click", function(){ go(n.getAttribute("data-view")); }); });
 
+document.querySelectorAll(".nav[data-view]:not([data-type])").forEach(function(n){
+  n.addEventListener("click", function(){ go(n.getAttribute("data-view")); });
+});
+document.querySelectorAll(".nav[data-type]").forEach(function(b){
+  b.addEventListener("click", function(){
+    var v = b.getAttribute("data-view");
+    var was = currentView === v;
+    go(v);
+    setOpen(b, was ? b.nextElementSibling.hidden : true);
+  });
+});
+
+/* ---------- add gang ---------- */
+var modal = document.getElementById("modal");
+var form = document.getElementById("gangForm");
+var pendingGroup = null;
+
+function openModal(group){
+  pendingGroup = group;
+  document.getElementById("mTitle").textContent = "Add Gang · " + GROUPS[group].label;
+  document.getElementById("fName").value = "";
+  document.getElementById("fOwner").value = "";
+  document.getElementById("fErr").textContent = "";
+  modal.hidden = false;
+  document.getElementById("fName").focus();
+}
+function closeModal(){ modal.hidden = true; pendingGroup = null; }
+document.getElementById("mCancel").addEventListener("click", closeModal);
+modal.addEventListener("click", function(e){ if (e.target === modal) closeModal(); });
+
+form.addEventListener("submit", function(e){
+  e.preventDefault();
+  if (!pendingGroup) return;
+  var name = document.getElementById("fName").value.trim();
+  var owner = document.getElementById("fOwner").value.trim();
+  var err = document.getElementById("fErr");
+  if (!name || !owner) { err.textContent = "Enter the gang name and the owner."; return; }
+  var dup = gangs.some(function(x){ return x.name.toLowerCase() === name.toLowerCase(); });
+  if (dup) { err.textContent = "A gang with that name already exists."; return; }
+  var group = pendingGroup;
+  var gang = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, owner: owner, group: group, hours: 0 };
+  gangs.push(gang);
+  saveGangs();
+  closeModal();
+  renderSidebar();
+  if (GROUPS[group].type) go("gang:" + gang.id); else go(group);
+});
+
+/* ---------- app start ---------- */
 function showApp(name, avatarUrl){
   document.getElementById("login").hidden = true;
   document.getElementById("app").hidden = false;
@@ -256,6 +505,9 @@ function showApp(name, avatarUrl){
     img.src = avatarUrl;
   }
 }
+
+renderSidebar();
+go("home");
 
 (function(){
   var hash = location.hash.slice(1);
