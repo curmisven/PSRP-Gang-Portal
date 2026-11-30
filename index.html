@@ -65,6 +65,9 @@ button{font:inherit;color:inherit}
 .hero h2{margin:0;font-size:clamp(1.5rem,5vw,2.2rem);font-weight:800;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px 24px;min-height:150px}
 .head{display:flex;justify-content:space-between;font-size:.72rem;letter-spacing:.25em;color:var(--muted);margin-bottom:36px}
+.lb-row{display:grid;grid-template-columns:70px 1fr 90px;gap:12px;padding:10px 4px;font-size:.9rem}
+.lb-th{font-size:.68rem;letter-spacing:.25em;color:var(--muted);border-bottom:1px solid var(--bd);padding-bottom:12px}
+.lb-row span:last-child{text-align:right}
 .empty{text-align:center;color:var(--muted);font-size:.9rem}
 
 @media(max-width:800px){
@@ -101,8 +104,17 @@ button{font:inherit;color:inherit}
     <button class="nav active" data-view="home">
       <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home
     </button>
-    <button class="nav" data-view="gangs">
+    <button class="nav" id="gangsBtn" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6"/><circle cx="17.500" cy="9" r="2.500"/><path d="M17 14c2.700 0 4.500 1.800 4.500 4.500"/></svg>Gangs
+      <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="sub" id="gangsSub" hidden>
+      <button class="nav" data-view="tier-1">Tier 1 Gangs</button>
+      <button class="nav" data-view="tier-2">Tier 2 Gangs</button>
+      <button class="nav" data-view="tier-3">Tier 3 Gangs</button>
+    </div>
+    <button class="nav" data-view="leaderboard">
+      <svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H4v1a3 3 0 003 3"/><path d="M16 6h4v1a3 3 0 01-3 3"/><path d="M12 13v4"/><path d="M8 20h8"/><path d="M10 17h4"/></svg>Leaderboard
     </button>
     <button class="nav" id="infoBtn" aria-expanded="false">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>Information
@@ -147,8 +159,13 @@ button{font:inherit;color:inherit}
           <div class="eyebrow">PSRP | GANG PORTAL</div>
           <h2 id="pageTitle">Page</h2>
         </section>
-        <section class="card">
+        <section class="card" id="pageEmpty">
           <div class="empty" style="padding-top:40px">Nothing here yet.</div>
+        </section>
+        <section class="card" id="lb" hidden>
+          <div class="head"><span>LEADERBOARD</span><span id="lbSub">ALL TIERS</span></div>
+          <div class="lb-row lb-th"><span>RANK</span><span>GANG</span><span>POINTS</span></div>
+          <div class="empty" style="padding:36px 0 12px">No gangs ranked yet.</div>
         </section>
       </div>
     </main>
@@ -183,15 +200,15 @@ document.getElementById("loginBtn").addEventListener("click", function(){
 /* navigation */
 var side = document.getElementById("side");
 var scrim = document.getElementById("scrim");
-var infoBtn = document.getElementById("infoBtn");
-var infoSub = document.getElementById("infoSub");
 var navs = document.querySelectorAll(".nav[data-view]");
+var groups = document.querySelectorAll(".nav[aria-expanded]");
+var lbTitles = { "tier-1": "TIER 1", "tier-2": "TIER 2", "tier-3": "TIER 3", "leaderboard": "ALL TIERS" };
 
-function setInfo(open){
-  infoBtn.setAttribute("aria-expanded", open ? "true" : "false");
-  infoSub.hidden = !open;
+function setOpen(btn, open){
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.nextElementSibling.hidden = !open;
 }
-infoBtn.addEventListener("click", function(){ setInfo(infoSub.hidden); });
+groups.forEach(function(b){ b.addEventListener("click", function(){ setOpen(b, b.nextElementSibling.hidden); }); });
 
 function closeMenu(){ side.classList.remove("open"); scrim.classList.remove("open"); }
 document.getElementById("menu").addEventListener("click", function(){ side.classList.add("open"); scrim.classList.add("open"); });
@@ -205,10 +222,19 @@ function go(view){
   navs.forEach(function(n){
     var on = n.getAttribute("data-view") === view;
     n.classList.toggle("active", on);
-    if (on) title = n.textContent.trim();
-    if (on && infoSub.contains(n)) setInfo(true);
+    if (on) {
+      title = n.textContent.trim();
+      var sub = n.closest(".sub");
+      if (sub) setOpen(sub.previousElementSibling, true);
+    }
   });
-  if (!isHome) document.getElementById("pageTitle").textContent = title;
+  if (!isHome) {
+    document.getElementById("pageTitle").textContent = title;
+    var hasLb = Object.prototype.hasOwnProperty.call(lbTitles, view);
+    document.getElementById("lb").hidden = !hasLb;
+    document.getElementById("pageEmpty").hidden = hasLb;
+    if (hasLb) document.getElementById("lbSub").textContent = lbTitles[view];
+  }
   window.scrollTo(0, 0);
   closeMenu();
 }
