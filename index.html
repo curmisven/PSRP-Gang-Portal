@@ -91,15 +91,26 @@ button{font:inherit;color:inherit}
 .kv{display:grid;grid-template-columns:140px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd);font-size:.95rem}
 .kv span:first-child{color:var(--muted);font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;padding-top:2px}
 .kv span:last-child{overflow-wrap:anywhere}
-.actions{margin-top:22px;display:flex;gap:10px}
+.actions{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+.hist{padding:14px 0;border-bottom:1px solid var(--bd)}
+.hist b{display:block}
+.hist p{margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.9rem}
+.hist small{color:var(--muted);font-size:.78rem}
+.rrow{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;padding:12px 4px;border-bottom:1px solid var(--bd);align-items:center;font-size:.9rem}
+.rrow span{overflow-wrap:anywhere}
+.rhead{font-size:.68rem;letter-spacing:.25em;color:var(--muted);padding-bottom:12px}
+.btn-xs{background:none;border:1px solid #7f1d1d;color:#f87171;border-radius:8px;padding:5px 12px;font-size:.8rem;cursor:pointer}
+.btn-xs:hover{background:rgba(248,113,113,.1)}
+.note{color:var(--muted);font-size:.85rem;margin-top:14px}
 
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
 .mbox{width:100%;max-width:420px;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:26px}
 .mbox h3{margin:0 0 18px;font-size:1.1rem}
 .mbox label{display:block;font-size:.75rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
-.mbox input{display:block;width:100%;margin-top:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:11px 12px;font:inherit;font-size:.95rem;text-transform:none;letter-spacing:0}
-.mbox input:focus{outline:2px solid var(--accent);outline-offset:0}
+.mbox input,.mbox select,.mbox textarea{display:block;width:100%;margin-top:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:11px 12px;font:inherit;font-size:.95rem;text-transform:none;letter-spacing:0}
+.mbox textarea{resize:vertical;min-height:90px}
+.mbox input:focus,.mbox select:focus,.mbox textarea:focus{outline:2px solid var(--accent);outline-offset:0}
 .merr{min-height:1.2em;color:#f87171;font-size:.85rem;margin-bottom:8px}
 .mact{display:flex;justify-content:flex-end;gap:10px}
 
@@ -217,16 +228,7 @@ button{font:inherit;color:inherit}
 </div>
 
 <div class="modal" id="modal" hidden>
-  <form class="mbox" id="gangForm" autocomplete="off">
-    <h3 id="mTitle">Add Gang</h3>
-    <label>Gang name<input id="fName" maxlength="40" required></label>
-    <label>Gang owner<input id="fOwner" maxlength="40" required></label>
-    <div class="merr" id="fErr"></div>
-    <div class="mact">
-      <button type="button" class="btn-ghost" id="mCancel">Cancel</button>
-      <button type="submit" class="btn-sm">Add Gang</button>
-    </div>
-  </form>
+  <form class="mbox" id="gangForm" autocomplete="off"></form>
 </div>
 
 <script>
@@ -274,16 +276,40 @@ var INFO = {
 };
 var TYPE_IDS = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
 var has = function(o, k){ return Object.prototype.hasOwnProperty.call(o, k); };
+var currentUser = "Member";
+
+function normGang(r){
+  if (!r || typeof r.id !== "string" || typeof r.name !== "string" || typeof r.owner !== "string") return null;
+  var type = null, tier = null;
+  if (TYPE_IDS.indexOf(r.type) > -1) type = r.type;
+  if (r.tier === 1 || r.tier === 2 || r.tier === 3) tier = r.tier;
+  if (typeof r.group === "string") {
+    if (/^tier-[123]$/.test(r.group)) tier = Number(r.group.slice(5));
+    else if (TYPE_IDS.indexOf(r.group) > -1) type = r.group;
+  }
+  if (!type && !tier) return null;
+  var hist = (Array.isArray(r.history) ? r.history : []).filter(function(h){
+    return h && (h.type === "promote" || h.type === "demote") && typeof h.reason === "string";
+  }).map(function(h){
+    return { type: h.type, from: (h.from === 1 || h.from === 2 || h.from === 3) ? h.from : null,
+             to: Number(h.to) || null, reason: h.reason, by: typeof h.by === "string" ? h.by : "", at: Number(h.at) || 0 };
+  });
+  var ros = (Array.isArray(r.roster) ? r.roster : []).filter(function(m){
+    return m && typeof m.id === "string" && typeof m.name === "string";
+  }).map(function(m){ return { id: m.id, name: m.name, rank: typeof m.rank === "string" ? m.rank : "" }; });
+  return { id: r.id, name: r.name, owner: r.owner, type: type, tier: tier, hours: Number(r.hours) || 0, history: hist, roster: ros };
+}
 
 var gangs = [];
 try {
   var raw = JSON.parse(localStorage.getItem("psrp-gangs") || "[]");
-  if (Array.isArray(raw)) gangs = raw.filter(function(g){
-    return g && typeof g.id === "string" && typeof g.name === "string" && typeof g.owner === "string" && has(GROUPS, g.group);
-  }).map(function(g){ return { id: g.id, name: g.name, owner: g.owner, group: g.group, hours: Number(g.hours) || 0 }; });
+  if (Array.isArray(raw)) gangs = raw.map(normGang).filter(function(g){ return g; });
 } catch (e) { gangs = []; }
 function saveGangs(){ try { localStorage.setItem("psrp-gangs", JSON.stringify(gangs)); } catch (e) {} }
 function findGang(id){ for (var i = 0; i < gangs.length; i++) if (gangs[i].id === id) return gangs[i]; return null; }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function tierLabel(t){ return t ? "Tier " + t : "Unranked"; }
+function backView(g){ return g.type ? g.type : "tier-" + g.tier; }
 
 function el(tag, cls, text){
   var e = document.createElement(tag);
@@ -310,9 +336,14 @@ function closeMenu(){ side.classList.remove("open"); scrim.classList.remove("ope
 document.getElementById("menu").addEventListener("click", function(){ side.classList.add("open"); scrim.classList.add("open"); });
 scrim.addEventListener("click", closeMenu);
 
+function navKey(view){
+  if (view.indexOf("roster:") === 0) return "gang:" + view.slice(7);
+  return view;
+}
 function setActive(view){
+  var key = navKey(view);
   document.querySelectorAll(".nav[data-view]").forEach(function(n){
-    var on = n.getAttribute("data-view") === view;
+    var on = n.getAttribute("data-view") === key;
     n.classList.toggle("active", on);
     if (on) {
       var sub = n.closest(".sub");
@@ -328,7 +359,7 @@ function renderSidebar(){
   TYPE_IDS.forEach(function(t){
     var box = document.getElementById("sub-" + t);
     box.textContent = "";
-    gangs.filter(function(g){ return g.group === t; }).forEach(function(g){
+    gangs.filter(function(g){ return g.type === t; }).forEach(function(g){
       var b = el("button", "nav");
       b.setAttribute("data-view", "gang:" + g.id);
       b.appendChild(el("span", "t", g.name));
@@ -343,7 +374,7 @@ function sorted(list){
   return list.slice().sort(function(a, b){ return (b.hours - a.hours) || a.name.localeCompare(b.name); });
 }
 
-function lbCard(list, sub, showGroup){
+function lbCard(list, sub, ctx){
   var c = el("section", "card");
   var h = el("div", "head");
   h.appendChild(el("span", null, "GANGS"));
@@ -358,7 +389,11 @@ function lbCard(list, sub, showGroup){
     var r = el("button", "lb-row lb-item");
     var left = el("span", "lb-name");
     left.appendChild(el("b", null, g.name));
-    left.appendChild(el("small", null, (showGroup ? GROUPS[g.group].label + " · " : "") + "Owner: " + g.owner));
+    var parts = [];
+    if (g.type && ctx !== "type") parts.push(GROUPS[g.type].label);
+    if (g.tier && ctx !== "tier") parts.push("Tier " + g.tier);
+    parts.push("Owner: " + g.owner);
+    left.appendChild(el("small", null, parts.join(" · ")));
     r.appendChild(left);
     r.appendChild(el("span", null, String(g.hours)));
     r.addEventListener("click", function(){ go("gang:" + g.id); });
@@ -367,38 +402,119 @@ function lbCard(list, sub, showGroup){
   return c;
 }
 
-function renderPage(view, g){
+function tiersFor(g, kind){
+  var out = [];
+  for (var t = 1; t <= 3; t++) {
+    if (kind === "promote") { if (g.tier === null || t < g.tier) out.push(t); }
+    else { if (g.tier !== null && t > g.tier) out.push(t); }
+  }
+  return out;
+}
+
+function renderPage(view, kind, g){
   var body = document.getElementById("pageBody");
   body.textContent = "";
   var eye = document.getElementById("pageEye");
   var title = document.getElementById("pageTitle");
   eye.textContent = "PSRP | GANG PORTAL";
 
-  if (g) {
-    eye.textContent = GROUPS[g.group].label.toUpperCase();
+  if (kind === "gang") {
+    eye.textContent = g.type ? GROUPS[g.type].label.toUpperCase() : "TIER " + g.tier + " GANGS";
     title.textContent = g.name;
     var card = el("section", "card");
-    [["Gang name", g.name], ["Owner", g.owner], ["Group", GROUPS[g.group].label], ["Hours", String(g.hours)]].forEach(function(p){
+    [["Gang name", g.name], ["Owner", g.owner], ["Type", g.type ? GROUPS[g.type].label : "—"],
+     ["Tier", tierLabel(g.tier)], ["Hours", String(g.hours)]].forEach(function(p){
       var row = el("div", "kv");
       row.appendChild(el("span", null, p[0]));
       row.appendChild(el("span", null, p[1]));
       card.appendChild(row);
     });
     var act = el("div", "actions");
-    var back = el("button", "btn-ghost", "Back to " + GROUPS[g.group].label);
-    back.addEventListener("click", function(){ go(g.group); });
+    if (tiersFor(g, "promote").length) {
+      var pb = el("button", "btn-sm", "Promote Tier");
+      pb.addEventListener("click", function(){ openTierChange(g, "promote"); });
+      act.appendChild(pb);
+    }
+    if (tiersFor(g, "demote").length) {
+      var db = el("button", "btn-ghost", "Demote Tier");
+      db.addEventListener("click", function(){ openTierChange(g, "demote"); });
+      act.appendChild(db);
+    }
+    var rb = el("button", "btn-ghost", "Roster (" + g.roster.length + ")");
+    rb.addEventListener("click", function(){ go("roster:" + g.id); });
+    act.appendChild(rb);
+    var back = el("button", "btn-ghost", "Back to " + GROUPS[backView(g)].label);
+    back.addEventListener("click", function(){ go(backView(g)); });
+    act.appendChild(back);
     var del = el("button", "btn-danger", "Remove gang");
     del.addEventListener("click", function(){
       if (!confirm("Remove " + g.name + "?")) return;
+      var target = backView(g);
       gangs = gangs.filter(function(x){ return x.id !== g.id; });
       saveGangs();
       renderSidebar();
-      go(g.group);
+      go(target);
     });
-    act.appendChild(back);
     act.appendChild(del);
     card.appendChild(act);
     body.appendChild(card);
+
+    if (g.history.length) {
+      var hc = el("section", "card");
+      var hh = el("div", "head");
+      hh.appendChild(el("span", null, "TIER HISTORY"));
+      hh.appendChild(el("span", null, g.history.length + (g.history.length === 1 ? " CHANGE" : " CHANGES")));
+      hc.appendChild(hh);
+      g.history.slice().reverse().forEach(function(h){
+        var row = el("div", "hist");
+        row.appendChild(el("b", null, (h.type === "promote" ? "Promoted" : "Demoted") + " · " + tierLabel(h.from) + " → " + tierLabel(h.to)));
+        row.appendChild(el("p", null, h.reason));
+        row.appendChild(el("small", null, (h.by ? "By " + h.by + " · " : "") + (h.at ? new Date(h.at).toLocaleString() : "")));
+        hc.appendChild(row);
+      });
+      body.appendChild(hc);
+    }
+    return;
+  }
+
+  if (kind === "roster") {
+    eye.textContent = g.name.toUpperCase();
+    title.textContent = "Roster";
+    var bar2 = el("div", "bar");
+    var gb = el("button", "btn-ghost", "Back to gang");
+    gb.style.marginRight = "10px";
+    gb.addEventListener("click", function(){ go("gang:" + g.id); });
+    var am = el("button", "btn-sm", "+ Add Member");
+    am.addEventListener("click", function(){ openAddMember(g); });
+    bar2.appendChild(gb);
+    bar2.appendChild(am);
+    body.appendChild(bar2);
+    var rc = el("section", "card");
+    var rh = el("div", "head");
+    rh.appendChild(el("span", null, "MEMBERS"));
+    rh.appendChild(el("span", null, String(g.roster.length)));
+    rc.appendChild(rh);
+    var hr = el("div", "rrow rhead");
+    hr.appendChild(el("span", null, "MEMBER"));
+    hr.appendChild(el("span", null, "RANK"));
+    hr.appendChild(el("span", null, ""));
+    rc.appendChild(hr);
+    if (!g.roster.length) rc.appendChild(el("div", "empty empty-pad", "No members added yet."));
+    g.roster.forEach(function(m){
+      var r = el("div", "rrow");
+      r.appendChild(el("span", null, m.name));
+      r.appendChild(el("span", null, m.rank || "—"));
+      var rm = el("button", "btn-xs", "Remove");
+      rm.addEventListener("click", function(){
+        if (!confirm("Remove " + m.name + " from the roster?")) return;
+        g.roster = g.roster.filter(function(x){ return x.id !== m.id; });
+        saveGangs();
+        go("roster:" + g.id);
+      });
+      r.appendChild(rm);
+      rc.appendChild(r);
+    });
+    body.appendChild(rc);
     return;
   }
 
@@ -406,10 +522,12 @@ function renderPage(view, g){
     title.textContent = GROUPS[view].label;
     var bar = el("div", "bar");
     var add = el("button", "btn-sm", "+ Add Gang");
-    add.addEventListener("click", function(){ openModal(view); });
+    add.addEventListener("click", function(){ openAddGang(view); });
     bar.appendChild(add);
     body.appendChild(bar);
-    body.appendChild(lbCard(gangs.filter(function(x){ return x.group === view; }), GROUPS[view].label.toUpperCase(), false));
+    var isType = GROUPS[view].type;
+    var list = gangs.filter(function(x){ return isType ? x.type === view : x.tier === Number(view.slice(5)); });
+    body.appendChild(lbCard(list, GROUPS[view].label.toUpperCase(), isType ? "type" : "tier"));
     return;
   }
 
@@ -420,14 +538,16 @@ function renderPage(view, g){
 }
 
 function go(view){
-  var g = null;
-  if (view.indexOf("gang:") === 0) { g = findGang(view.slice(5)); if (!g) view = "home"; }
+  var g = null, kind = null;
+  if (view.indexOf("gang:") === 0) { kind = "gang"; g = findGang(view.slice(5)); }
+  else if (view.indexOf("roster:") === 0) { kind = "roster"; g = findGang(view.slice(7)); }
+  if (kind && !g) { view = "home"; kind = null; }
   currentView = view;
   var isHome = view === "home";
   document.getElementById("v-home").hidden = !isHome;
   document.getElementById("v-page").hidden = isHome;
   setActive(view);
-  if (!isHome) renderPage(view, g);
+  if (!isHome) renderPage(view, kind, g);
   window.scrollTo(0, 0);
   closeMenu();
 }
@@ -444,44 +564,122 @@ document.querySelectorAll(".nav[data-type]").forEach(function(b){
   });
 });
 
-/* ---------- add gang ---------- */
+/* ---------- popup forms ---------- */
 var modal = document.getElementById("modal");
 var form = document.getElementById("gangForm");
-var pendingGroup = null;
+var formSubmit = null;
 
-function openModal(group){
-  pendingGroup = group;
-  document.getElementById("mTitle").textContent = "Add Gang · " + GROUPS[group].label;
-  document.getElementById("fName").value = "";
-  document.getElementById("fOwner").value = "";
-  document.getElementById("fErr").textContent = "";
-  modal.hidden = false;
-  document.getElementById("fName").focus();
-}
-function closeModal(){ modal.hidden = true; pendingGroup = null; }
-document.getElementById("mCancel").addEventListener("click", closeModal);
+function closeModal(){ modal.hidden = true; formSubmit = null; }
 modal.addEventListener("click", function(e){ if (e.target === modal) closeModal(); });
 
-form.addEventListener("submit", function(e){
-  e.preventDefault();
-  if (!pendingGroup) return;
-  var name = document.getElementById("fName").value.trim();
-  var owner = document.getElementById("fOwner").value.trim();
-  var err = document.getElementById("fErr");
-  if (!name || !owner) { err.textContent = "Enter the gang name and the owner."; return; }
-  var dup = gangs.some(function(x){ return x.name.toLowerCase() === name.toLowerCase(); });
-  if (dup) { err.textContent = "A gang with that name already exists."; return; }
-  var group = pendingGroup;
-  var gang = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, owner: owner, group: group, hours: 0 };
-  gangs.push(gang);
-  saveGangs();
-  closeModal();
-  renderSidebar();
-  if (GROUPS[group].type) go("gang:" + gang.id); else go(group);
-});
+function openForm(cfg){
+  form.textContent = "";
+  form.appendChild(el("h3", null, cfg.title));
+  var inputs = {};
+  cfg.fields.forEach(function(f){
+    var lab = el("label", null, f.label);
+    var inp;
+    if (f.type === "select") {
+      inp = el("select");
+      f.options.forEach(function(o){ var op = el("option", null, o.label); op.value = o.value; inp.appendChild(op); });
+    } else if (f.type === "textarea") {
+      inp = el("textarea");
+      inp.rows = 4;
+    } else {
+      inp = el("input");
+    }
+    if (f.maxlength) inp.maxLength = f.maxlength;
+    lab.appendChild(inp);
+    form.appendChild(lab);
+    inputs[f.key] = inp;
+  });
+  var err = el("div", "merr");
+  form.appendChild(err);
+  var acts = el("div", "mact");
+  var cancel = el("button", "btn-ghost", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", closeModal);
+  var ok = el("button", "btn-sm", cfg.submit);
+  ok.type = "submit";
+  acts.appendChild(cancel);
+  acts.appendChild(ok);
+  form.appendChild(acts);
+  formSubmit = function(){
+    var vals = {};
+    cfg.fields.forEach(function(f){ vals[f.key] = inputs[f.key].value.trim(); });
+    var msg = cfg.onSubmit(vals);
+    if (msg) { err.textContent = msg; return; }
+    closeModal();
+  };
+  modal.hidden = false;
+  var first = form.querySelector("input,select,textarea");
+  if (first) first.focus();
+}
+form.addEventListener("submit", function(e){ e.preventDefault(); if (formSubmit) formSubmit(); });
+
+function openAddGang(group){
+  var isType = GROUPS[group].type;
+  openForm({
+    title: "Add Gang · " + GROUPS[group].label,
+    submit: "Add Gang",
+    fields: [{ key: "name", label: "Gang name", maxlength: 40 }, { key: "owner", label: "Gang owner", maxlength: 40 }],
+    onSubmit: function(v){
+      if (!v.name || !v.owner) return "Enter the gang name and the owner.";
+      if (gangs.some(function(x){ return x.name.toLowerCase() === v.name.toLowerCase(); })) return "A gang with that name already exists.";
+      var gang = { id: uid(), name: v.name, owner: v.owner, type: isType ? group : null,
+                   tier: isType ? null : Number(group.slice(5)), hours: 0, history: [], roster: [] };
+      gangs.push(gang);
+      saveGangs();
+      renderSidebar();
+      if (isType) go("gang:" + gang.id); else go(group);
+      return null;
+    }
+  });
+}
+
+function openTierChange(g, kind){
+  var opts = tiersFor(g, kind);
+  if (!opts.length) return;
+  var word = kind === "promote" ? "Promote" : "Demote";
+  openForm({
+    title: word + " Tier · " + g.name + " (" + tierLabel(g.tier) + ")",
+    submit: word,
+    fields: [
+      { key: "tier", label: "New tier", type: "select", options: opts.map(function(t){ return { value: String(t), label: "Tier " + t }; }) },
+      { key: "reason", label: "Reason", type: "textarea", maxlength: 300 }
+    ],
+    onSubmit: function(v){
+      var to = Number(v.tier);
+      if (opts.indexOf(to) === -1) return "Pick a valid tier.";
+      if (!v.reason) return "Enter a reason.";
+      g.history.push({ type: kind, from: g.tier, to: to, reason: v.reason, by: currentUser, at: Date.now() });
+      g.tier = to;
+      saveGangs();
+      go("gang:" + g.id);
+      return null;
+    }
+  });
+}
+
+function openAddMember(g){
+  openForm({
+    title: "Add Member · " + g.name,
+    submit: "Add Member",
+    fields: [{ key: "name", label: "Member name", maxlength: 40 }, { key: "rank", label: "Rank / role", maxlength: 30 }],
+    onSubmit: function(v){
+      if (!v.name) return "Enter the member's name.";
+      if (g.roster.some(function(m){ return m.name.toLowerCase() === v.name.toLowerCase(); })) return "That member is already on the roster.";
+      g.roster.push({ id: uid(), name: v.name, rank: v.rank });
+      saveGangs();
+      go("roster:" + g.id);
+      return null;
+    }
+  });
+}
 
 /* ---------- app start ---------- */
 function showApp(name, avatarUrl){
+  currentUser = name;
   document.getElementById("login").hidden = true;
   document.getElementById("app").hidden = false;
   var h = new Date().getHours();
