@@ -43,6 +43,7 @@ module.exports = function createBot(ctx) {
         await new Promise((res) => setTimeout(res, wait * 1000));
         continue;
       }
+      if (!r.ok) console.error("Discord said no (" + method + " " + path.replace(/\/messages.*/, "/messages") + "): " + r.status + " " + ((j && j.message) || "") + (r.status === 403 ? "  -> the bot is missing permission in that channel (View Channel, Send Messages, Embed Links, Attach Files)" : r.status === 404 ? "  -> wrong channel ID or the bot cannot see that channel" : ""));
       return { ok: r.ok, status: r.status, body: j };
     }
     return { ok: false, status: 429, body: null };
