@@ -22,6 +22,8 @@ module.exports = function createBot(ctx) {
   const API = cfg.API;
   const enabled = !!(cfg.TOKEN && cfg.PUBLIC_KEY && cfg.CLIENT_ID && cfg.GUILD_ID);
   const db = () => ctx.db();
+  // the real application ID is read from the bot token itself, so a wrong DISCORD_BOT_CLIENT_ID can't break commands
+  let appId = cfg.CLIENT_ID;
 
   /* ---------- discord rest ---------- */
   async function rest(method, path, body, opts) {
@@ -188,7 +190,12 @@ module.exports = function createBot(ctx) {
 
   async function registerCommands() {
     if (!enabled) return;
-    const r = await rest("PUT", "/applications/" + cfg.CLIENT_ID + "/guilds/" + cfg.GUILD_ID + "/commands", commands);
+    const me = await rest("GET", "/oauth2/applications/@me");
+    if (me.ok && me.body && /^\d{17,20}$/.test(String(me.body.id)) && String(me.body.id) !== appId) {
+      console.warn("Discord bot: DISCORD_BOT_CLIENT_ID (" + appId + ") is not the app that owns this bot token. Using " + me.body.id + " instead. Set DISCORD_BOT_CLIENT_ID to " + me.body.id + " to remove this warning.");
+      appId = String(me.body.id);
+    }
+    const r = await rest("PUT", "/applications/" + appId + "/guilds/" + cfg.GUILD_ID + "/commands", commands);
     if (r.ok) console.log("Discord bot: " + commands.length + " slash commands registered.");
     else console.error("Discord bot: could not register commands (" + errText(r) + "). Check DISCORD_BOT_TOKEN and that the bot is in your server.");
   }
@@ -259,7 +266,7 @@ module.exports = function createBot(ctx) {
   }
 
   async function followup(i, data) {
-    await fetch(API + "/webhooks/" + cfg.CLIENT_ID + "/" + i.token + "/messages/@original", {
+    await fetch(API + "/webhooks/" + appId + "/" + i.token + "/messages/@original", {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(Object.assign({ allowed_mentions: { parse: [] } }, data)), signal: AbortSignal.timeout(15000)
     }).catch(() => {});
@@ -600,7 +607,7 @@ module.exports = function createBot(ctx) {
       const overwrites = [
         { id: cfg.GUILD_ID, type: 0, allow: "0", deny: "1024" },
         { id: u.id, type: 1, allow: String(T_VIEW), deny: "0" },
-        { id: cfg.CLIENT_ID, type: 1, allow: String(T_VIEW | 16n), deny: "0" }
+        { id: appId, type: 1, allow: String(T_VIEW | 16n), deny: "0" }
       ].concat(staff.map((r) => ({ id: r, type: 0, allow: String(T_VIEW), deny: "0" })));
       const body = { name: ticketName(kind, u), type: 0, topic: TICKET_KINDS[kind].label + " from " + (u.username || u.id) + " (" + u.id + ")", permission_overwrites: overwrites };
       const cat = categoryFor(kind);
