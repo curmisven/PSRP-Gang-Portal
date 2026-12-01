@@ -25,6 +25,7 @@ const BOT_PUBLIC_KEY = (process.env.DISCORD_PUBLIC_KEY || "").trim();
 const TODO_CHANNEL = process.env.TODO_CHANNEL_ID || "";         // where task reminders are posted
 const PUNISH_CHANNEL = process.env.PUNISH_CHANNEL_ID || "";     // where punishments are posted
 const VC_CATEGORY = process.env.VC_CATEGORY_ID || "";           // optional category for new gang voice channels
+const DM_CHANNEL = process.env.DM_CHANNEL_ID || "1577348312300912640";   // where messages sent to the bot in DMs are copied
 const TODO_REMIND_HOURS = Number(process.env.TODO_REMIND_HOURS) || 24;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const DISCORD_API = (process.env.DISCORD_API_BASE || "https://discord.com/api/v10").replace(/\/+$/, "");
@@ -64,6 +65,7 @@ function save() {
 /* ---------- constants & validation ---------- */
 const TYPES = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
 const INFO_PAGES = ["server-rules", "roleplay-rules", "gang-rules", "tier-rules", "gang-documents", "coord-info"];
+const PUNISH_DAYS = [0, 7, 14, 21, 30, 60, 90];   // 0 = permanent
 const PUNISH_TYPES = ["Strike 1", "Strike 2", "Strike 3", "Terminated", "Blacklist"];
 const EUP_TYPES = ["Shirt", "Pants", "Vest", "Helmet"];
 const KINDS = {
@@ -250,7 +252,7 @@ const bot = require("./bot")({
   readImage: (id) => { try { return fs.readFileSync(path.join(DATA_DIR, "img", String(id).replace(/[^a-z0-9-]/gi, "") + ".jpg")); } catch (e) { return null; } },
   config: {
     API: DISCORD_API, TOKEN: BOT_TOKEN, PUBLIC_KEY: BOT_PUBLIC_KEY, CLIENT_ID: process.env.DISCORD_BOT_CLIENT_ID || CLIENT_ID, GUILD_ID, PUBLIC_URL,
-    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TODO_REMIND_HOURS,
+    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TODO_REMIND_HOURS, DM_CHANNEL,
     TICK_MS: Number(process.env.BOT_TICK_MS) || 15000,
     GATEWAY_URL: process.env.BOT_GATEWAY_URL || ""
   }
@@ -401,11 +403,13 @@ async function handleApi(req, res, url, s) {
       if (!name) return fail(res, 400, "Enter the username.");
       if (PUNISH_TYPES.indexOf(type) === -1) return fail(res, 400, "Pick a punishment type.");
       if (!reason) return fail(res, 400, "Enter the reason.");
+      const days = Number(b.days);
+      if (PUNISH_DAYS.indexOf(days) === -1) return fail(res, 400, "Pick how long the punishment stays active.");
       const reg = typeof b.img === "string" ? db.imgs[b.img] : null;
       if (!reg || !reg.punish || reg.used || reg.userId !== s.userId) return fail(res, 400, "Add the proof screenshot.");
       if (db.punishments.length >= 5000) return fail(res, 400, "Too many punishments.");
       reg.used = true;
-      db.punishments.push({ id: uid(), discordId, name, type, reason, img: b.img, status: "pending", by: s.name, byId: s.userId, at: Date.now(), reviewedBy: "", reviewedAt: 0 });
+      db.punishments.push({ id: uid(), discordId, name, type, reason, days, expiresAt: 0, img: b.img, status: "pending", by: s.name, byId: s.userId, at: Date.now(), reviewedBy: "", reviewedAt: 0 });
       save();
       return sendJson(res, 201, { ok: true });
     }
@@ -418,6 +422,7 @@ async function handleApi(req, res, url, s) {
       if (pu.status !== "pending") return fail(res, 400, "That punishment was already reviewed.");
       if (b.decision !== "approved" && b.decision !== "denied") return fail(res, 400, "Invalid decision.");
       pu.status = b.decision; pu.reviewedBy = s.name; pu.reviewedAt = Date.now();
+      if (pu.status === "approved") pu.expiresAt = pu.days ? Date.now() + pu.days * 86400000 : 0;
       save();
       if (pu.status === "approved") bot.notifyPunishment(pu).catch(() => {});
       return sendJson(res, 200, { punishments: coordData(s).punishments, pendingCount: coordData(s).pendingCount });
