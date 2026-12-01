@@ -164,6 +164,34 @@ module.exports = function createBot(ctx) {
       options: [{ type: 7, name: "channel", description: "Channel to unlock (default: this one)", required: false, channel_types: [0, 5] }]
     },
     {
+      name: "createembed", description: "Post a custom embed message (staff)", type: 1, dm_permission: false,
+      options: [
+        { type: 3, name: "title", description: "Embed title", required: true, max_length: 256 },
+        { type: 3, name: "description", description: "Embed text. Type \\n for a new line", required: true, max_length: 4000 },
+        { type: 7, name: "channel", description: "Where to post it (default: this channel)", required: false, channel_types: [0, 5] },
+        { type: 3, name: "color", description: "Hex like #ff0000 or a name like red, blue, green, purple, gold", required: false, max_length: 20 },
+        { type: 3, name: "image", description: "Link to a big image", required: false, max_length: 500 },
+        { type: 3, name: "thumbnail", description: "Link to a small image (top right)", required: false, max_length: 500 },
+        { type: 3, name: "footer", description: "Small text at the bottom", required: false, max_length: 300 }
+      ]
+    },
+    {
+      name: "editembed", description: "Edit an embed the bot posted (staff)", type: 1, dm_permission: false,
+      options: [
+        { type: 3, name: "message", description: "The embed's message link or ID", required: true, max_length: 200 },
+        { type: 3, name: "title", description: "New title", required: false, max_length: 256 },
+        { type: 3, name: "description", description: "New text. Type \\n for a new line", required: false, max_length: 4000 },
+        { type: 3, name: "color", description: "New color: hex like #ff0000 or a name like red", required: false, max_length: 20 },
+        { type: 3, name: "image", description: "New image link, or none to remove it", required: false, max_length: 500 },
+        { type: 3, name: "thumbnail", description: "New small image link, or none to remove it", required: false, max_length: 500 },
+        { type: 3, name: "footer", description: "New footer text, or none to remove it", required: false, max_length: 300 }
+      ]
+    },
+    {
+      name: "removeembed", description: "Delete an embed the bot posted (staff)", type: 1, dm_permission: false,
+      options: [{ type: 3, name: "message", description: "The embed's message link or ID", required: true, max_length: 200 }]
+    },
+    {
       name: "ticketpanel", description: "Post the ticket panel with the Open a ticket buttons (staff)", type: 1, dm_permission: false,
       options: [{ type: 7, name: "channel", description: "Where to post it (default: this channel)", required: false, channel_types: [0, 5] }]
     },
@@ -220,6 +248,7 @@ module.exports = function createBot(ctx) {
       "`/userinfo` Show your gang, rank and hours (staff can look up anyone)",
       "`/sticky set` and `/sticky remove` Keep a message at the bottom of a channel (staff)",
       "`/lockchannel` and `/unlockchannel` Stop or allow members sending messages in a channel (staff)",
+      "`/createembed`, `/editembed` and `/removeembed` Post, change or delete a custom embed (staff)",
       "`/ticketpanel` Post the ticket buttons, `/ticketadd` and `/ticketremove` manage a ticket (staff)",
       "`/transcriptticket` and `/ticketcategory` Choose each ticket type's transcript channel and category (admins)",
       "`/ticketrename` and `/ticketmove` Rename a ticket or move it to another ticket type (staff)",
@@ -434,6 +463,12 @@ module.exports = function createBot(ctx) {
         case "unlockchannel":
           if (!isStaff(i)) return send(say("Only gang coordinators can lock channels."));
           send({ type: 5, data: { flags: EPHEMERAL } }); runLock(i, i.data.name === "lockchannel").catch((e) => { console.error("lock:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+        case "createembed":
+        case "editembed":
+        case "removeembed":
+          if (!(isStaff(i) || canAdmin(i))) return send(say("Only gang coordinators can manage embeds."));
+          send({ type: 5, data: { flags: EPHEMERAL } });
+          runEmbed(i).catch((e) => { console.error("embed:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         case "ticketpanel": return send(await cmdTicketPanel(i));
         case "transcriptticket": return send(await cmdTranscriptChannel(i));
         case "ticketcategory": return send(await cmdTicketCategory(i));
@@ -543,6 +578,71 @@ module.exports = function createBot(ctx) {
     };
     if (cfg.PUNISH_CHANNEL) await postMessage(cfg.PUNISH_CHANNEL, { embeds: [embed], allowed_mentions: { parse: [] } });
     if (id) await dm(id, { embeds: [embed] });
+  }
+
+  /* ---------- custom embeds ---------- */
+  const EMBED_COLORS = { red: 0xef4444, orange: 0xf97316, yellow: 0xeab308, gold: 0xf59e0b, green: 0x22c55e, teal: 0x14b8a6, blue: 0x3b82f6, purple: 0x7c5cff, pink: 0xec4899, white: 0xffffff, black: 0x111111, grey: 0x6b7280, gray: 0x6b7280 };
+  function parseColor(text) {
+    const t = String(text || "").trim().toLowerCase();
+    if (!t) return null;
+    if (EMBED_COLORS[t] !== undefined) return EMBED_COLORS[t];
+    const m = /^#?([0-9a-f]{6})$/.exec(t);
+    return m ? parseInt(m[1], 16) : undefined;
+  }
+  const cleanUrl = (u) => { const t = String(u || "").trim(); return /^https?:\/\/[^\s]+$/i.test(t) && t.length <= 500 ? t : ""; };
+  const lines = (t) => String(t || "").replace(/\\n/g, "\n");
+  function parseMessageRef(text, fallbackChannel) {
+    const t = String(text || "").trim();
+    const link = /(\d{17,20})\/(\d{17,20})\/?$/.exec(t);
+    if (link) return { channelId: link[1], messageId: link[2] };
+    const id = /^(\d{17,20})$/.exec(t);
+    return id ? { channelId: fallbackChannel, messageId: id[1] } : null;
+  }
+
+  async function runEmbed(i) {
+    const name = i.data.name;
+    if (name === "createembed") {
+      const chId = digits(opt(i, "channel")) || i.channel_id;
+      const embed = { title: String(opt(i, "title") || "").slice(0, 256), description: lines(opt(i, "description")).slice(0, 4000), color: COLOR };
+      const colorText = opt(i, "color");
+      if (colorText) { const c = parseColor(colorText); if (c === undefined) return followup(i, { content: "I don't know that color. Use a hex like #ff0000 or a name like red, blue, green or purple." }); embed.color = c; }
+      const image = opt(i, "image"), thumb = opt(i, "thumbnail"), footer = opt(i, "footer");
+      if (image) { const u = cleanUrl(image); if (!u) return followup(i, { content: "The image must be a link starting with http:// or https://" }); embed.image = { url: u }; }
+      if (thumb) { const u = cleanUrl(thumb); if (!u) return followup(i, { content: "The thumbnail must be a link starting with http:// or https://" }); embed.thumbnail = { url: u }; }
+      if (footer) embed.footer = { text: String(footer).slice(0, 300) };
+      const r = await postMessage(chId, { embeds: [embed], allowed_mentions: { parse: [] } });
+      if (!r.ok) return followup(i, { content: "I couldn't post there: " + errText(r) + ". I need View Channel, Send Messages and Embed Links." });
+      return followup(i, { content: "Embed posted in <#" + chId + ">. To change it later use `/editembed` with this message ID: `" + r.body.id + "`" });
+    }
+    const ref = parseMessageRef(opt(i, "message"), i.channel_id);
+    if (!ref) return followup(i, { content: "Paste the embed's message link (right click the message, Copy Message Link) or its message ID." });
+    const cur = await rest("GET", "/channels/" + ref.channelId + "/messages/" + ref.messageId);
+    if (!cur.ok || !cur.body) return followup(i, { content: "I can't find that message: " + errText(cur) });
+    if (!cur.body.author || String(cur.body.author.id) !== String(appId)) return followup(i, { content: "I can only change or delete embeds that I posted myself." });
+    if (name === "removeembed") {
+      const d = await rest("DELETE", "/channels/" + ref.channelId + "/messages/" + ref.messageId);
+      return followup(i, { content: d.ok ? "Embed deleted." : "I couldn't delete it: " + errText(d) });
+    }
+    // editembed
+    const old = (cur.body.embeds || [])[0];
+    if (!old) return followup(i, { content: "That message has no embed to edit." });
+    const embed = JSON.parse(JSON.stringify(old));
+    delete embed.type; delete embed.url;
+    let changed = 0;
+    const title = opt(i, "title"), desc = opt(i, "description"), colorText = opt(i, "color"), image = opt(i, "image"), thumb = opt(i, "thumbnail"), footer = opt(i, "footer");
+    if (title !== undefined) { embed.title = String(title).slice(0, 256); changed++; }
+    if (desc !== undefined) { embed.description = lines(desc).slice(0, 4000); changed++; }
+    if (colorText !== undefined) { const c = parseColor(colorText); if (c === undefined || c === null) return followup(i, { content: "I don't know that color. Use a hex like #ff0000 or a name like red, blue, green or purple." }); embed.color = c; changed++; }
+    for (const [key, val] of [["image", image], ["thumbnail", thumb]]) {
+      if (val === undefined) continue;
+      if (/^(none|remove)$/i.test(String(val).trim())) delete embed[key];
+      else { const u = cleanUrl(val); if (!u) return followup(i, { content: "The " + key + " must be a link starting with http:// or https://, or the word none." }); embed[key] = { url: u }; }
+      changed++;
+    }
+    if (footer !== undefined) { if (/^(none|remove)$/i.test(String(footer).trim())) delete embed.footer; else embed.footer = { text: String(footer).slice(0, 300) }; changed++; }
+    if (!changed) return followup(i, { content: "Tell me what to change: title, description, color, image, thumbnail or footer." });
+    const r = await rest("PATCH", "/channels/" + ref.channelId + "/messages/" + ref.messageId, { embeds: [embed], allowed_mentions: { parse: [] } });
+    return followup(i, { content: r.ok ? "Embed updated." : "I couldn't edit it: " + errText(r) });
   }
 
   /* ---------- lock / unlock a channel ---------- */
