@@ -169,7 +169,10 @@ module.exports = function createBot(ctx) {
     },
     {
       name: "transcriptticket", description: "Admins: choose the channel where closed ticket transcripts are posted", type: 1, dm_permission: false, default_member_permissions: "8",
-      options: [{ type: 7, name: "channel", description: "The transcript channel", required: true, channel_types: [0, 5] }]
+      options: [
+        { type: 3, name: "type", description: "Which ticket type", required: true, choices: [{ name: "Support ticket", value: "support" }, { name: "Creation ticket", value: "creation" }, { name: "Gang report ticket", value: "report" }, { name: "All ticket types", value: "all" }] },
+        { type: 7, name: "channel", description: "The transcript channel", required: true, channel_types: [0, 5] }
+      ]
     },
     {
       name: "ticketcategory", description: "Admins: choose the category a ticket type opens in", type: 1, dm_permission: false, default_member_permissions: "8",
@@ -177,6 +180,14 @@ module.exports = function createBot(ctx) {
         { type: 3, name: "type", description: "Which ticket type", required: true, choices: [{ name: "Support ticket", value: "support" }, { name: "Creation ticket", value: "creation" }, { name: "Gang report ticket", value: "report" }] },
         { type: 7, name: "category", description: "The category to open them in", required: true, channel_types: [4] }
       ]
+    },
+    {
+      name: "ticketrename", description: "Rename this ticket (staff)", type: 1, dm_permission: false,
+      options: [{ type: 3, name: "name", description: "The new ticket name", required: true, max_length: 50 }]
+    },
+    {
+      name: "ticketmove", description: "Move this ticket to another ticket type (staff)", type: 1, dm_permission: false,
+      options: [{ type: 3, name: "type", description: "Where it should go", required: true, choices: [{ name: "Support ticket", value: "support" }, { name: "Creation ticket", value: "creation" }, { name: "Gang report ticket", value: "report" }] }]
     },
     {
       name: "ticketadd", description: "Add a member to this ticket (staff)", type: 1, dm_permission: false,
@@ -210,7 +221,8 @@ module.exports = function createBot(ctx) {
       "`/sticky set` and `/sticky remove` Keep a message at the bottom of a channel (staff)",
       "`/lockchannel` and `/unlockchannel` Stop or allow members sending messages in a channel (staff)",
       "`/ticketpanel` Post the ticket buttons, `/ticketadd` and `/ticketremove` manage a ticket (staff)",
-      "`/transcriptticket` and `/ticketcategory` Choose the transcript channel and each ticket type's category (admins)",
+      "`/transcriptticket` and `/ticketcategory` Choose each ticket type's transcript channel and category (admins)",
+      "`/ticketrename` and `/ticketmove` Rename a ticket or move it to another ticket type (staff)",
       "`/creategang` Create a gang, its command role and a voice channel (Gang Creation Team)",
       "`/ban` Ban a member (needs the Ban Members permission)",
       "",
@@ -389,6 +401,10 @@ module.exports = function createBot(ctx) {
         case "ticketpanel": return send(await cmdTicketPanel(i));
         case "transcriptticket": return send(await cmdTranscriptChannel(i));
         case "ticketcategory": return send(await cmdTicketCategory(i));
+        case "ticketrename":
+          send({ type: 5, data: { flags: EPHEMERAL } }); runTicketRename(i).catch((e) => { console.error("rename:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+        case "ticketmove":
+          send({ type: 5, data: { flags: EPHEMERAL } }); runTicketMove(i).catch((e) => { console.error("move:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         case "ticketadd":
         case "ticketremove": return send(await cmdTicketUser(i, i.data.name === "ticketadd"));
         default: return send(say("I don't know that command."));
@@ -544,7 +560,7 @@ module.exports = function createBot(ctx) {
     try { return (BigInt((i.member && i.member.permissions) || "0") & 8n) !== 0n; } catch (e) { return false; }
   };
   const settings = () => { const d = db(); d.settings = d.settings && typeof d.settings === "object" ? d.settings : {}; return d.settings; };
-  const transcriptChannel = () => settings().transcriptChannel || cfg.TICKET_LOG || "";
+  const transcriptChannel = (k) => (settings().transcriptChannels || {})[kindOf(k)] || settings().transcriptChannel || cfg.TICKET_LOG || "";
   const categoryFor = (k) => (settings().ticketCategories || {})[k] || cfg.TICKET_CATEGORY || "";
   const tickets = () => { const d = db(); d.tickets = Array.isArray(d.tickets) ? d.tickets : []; return d.tickets; };
   const ticketOf = (chId) => tickets().find((t) => t.channelId === chId && !t.closed);
@@ -577,11 +593,15 @@ module.exports = function createBot(ctx) {
   async function cmdTranscriptChannel(i) {
     if (!canAdmin(i)) return say("Only admins can set the transcript channel.");
     const chId = digits(opt(i, "channel"));
-    if (!chId) return say("Pick a channel.");
-    const r = await postMessage(chId, { allowed_mentions: { parse: [] }, embeds: [{ color: COLOR, title: "Transcript channel set", description: "Closed ticket transcripts will be posted here.", footer: { text: "Set by " + displayName(userOf(i), i.member) } }] });
+    const type = String(opt(i, "type") || "");
+    if (!chId || (type !== "all" && !TICKET_KINDS[type])) return say("Pick a ticket type and a channel.");
+    const names = type === "all" ? "all ticket types" : TICKET_KINDS[type].label.toLowerCase() + "s";
+    const r = await postMessage(chId, { allowed_mentions: { parse: [] }, embeds: [{ color: COLOR, title: "Transcript channel set", description: "Transcripts for **" + names + "** will be posted here when a ticket closes.", footer: { text: "Set by " + displayName(userOf(i), i.member) } }] });
     if (!r.ok) return say("I can't post in <#" + chId + ">: " + errText(r) + ". Give me View Channel, Send Messages, Embed Links and Attach Files there.");
-    settings().transcriptChannel = chId; ctx.save();
-    return say("Done. Transcripts will always be sent to <#" + chId + "> after a ticket closes.");
+    const s = settings(); s.transcriptChannels = s.transcriptChannels || {};
+    (type === "all" ? Object.keys(TICKET_KINDS) : [type]).forEach((k) => { s.transcriptChannels[k] = chId; });
+    ctx.save();
+    return say("Done. Transcripts for " + names + " will always be sent to <#" + chId + "> after a ticket closes.");
   }
 
   async function cmdTicketCategory(i) {
@@ -647,7 +667,7 @@ module.exports = function createBot(ctx) {
       if (!(isKindStaff(i, t.kind) || u.id === t.userId)) return say("Only the ticket owner or the team handling it can close this.");
       t.closed = true; t.closedBy = u.id; t.closedAt = Date.now(); ctx.save();
       closeTicket(t).catch((e) => console.error("close ticket:", e.message));
-      return sayPublic("🔒 Closing this ticket in a few seconds. The transcript is being saved" + (transcriptChannel() ? "" : " (no transcript channel is set yet, an admin can use `/transcriptticket`)") + ".");
+      return sayPublic("🔒 Closing this ticket in a few seconds. The transcript is being saved" + (transcriptChannel(t.kind) ? "" : " (no transcript channel is set yet, an admin can use `/transcriptticket`)") + ".");
     }
     return say("Unknown ticket action.");
   }
@@ -682,7 +702,7 @@ module.exports = function createBot(ctx) {
       { name: "Opened", value: ts(t.at, "f"), inline: true },
       { name: "Closed", value: ts(t.closedAt || Date.now(), "f"), inline: true }
     ], timestamp: new Date().toISOString() };
-    const log = transcriptChannel();
+    const log = transcriptChannel(t.kind);
     if (log) {
       const r = await postFile(log, { embeds: [embed] }, file, text).catch(() => ({ ok: false }));
       if (!r.ok) await postMessage(log, { embeds: [embed], allowed_mentions: { parse: [] } });
@@ -698,6 +718,55 @@ module.exports = function createBot(ctx) {
     } catch (e) {}
     await new Promise((res) => setTimeout(res, 5000));
     await rest("DELETE", "/channels/" + t.channelId, undefined, { reason: "Ticket closed" });
+  }
+
+  async function runTicketRename(i) {
+    const t = ticketOf(i.channel_id);
+    if (!t) return followup(i, { content: "Use this inside an open ticket." });
+    if (!isKindStaff(i, t.kind)) return followup(i, { content: "Only the team handling this ticket can rename it." });
+    const name = slug(opt(i, "name"), 50, "");
+    if (!name) return followup(i, { content: "Use letters or numbers for the name." });
+    const r = await rest("PATCH", "/channels/" + t.channelId, { name }, { reason: "Ticket renamed by " + displayName(userOf(i), i.member) });
+    if (!r.ok) return followup(i, { content: "I couldn't rename it: " + errText(r) + ". Discord only lets a channel be renamed twice every 10 minutes." });
+    await followup(i, { content: "Renamed to **" + name + "**." });
+  }
+
+  async function runTicketMove(i) {
+    const t = ticketOf(i.channel_id);
+    if (!t) return followup(i, { content: "Use this inside an open ticket." });
+    if (!isKindStaff(i, t.kind)) return followup(i, { content: "Only the team handling this ticket can move it." });
+    const to = String(opt(i, "type") || "");
+    if (!TICKET_KINDS[to]) return followup(i, { content: "Pick a ticket type." });
+    if (to === t.kind) return followup(i, { content: "This already is a " + TICKET_KINDS[to].label.toLowerCase() + "." });
+    const staff = staffRolesFor(to);
+    if (!staff.length) return followup(i, { content: "No team is set up for " + TICKET_KINDS[to].label.toLowerCase() + "s yet." });
+    // only the new team, the member who opened it and the bot keep access; everyone else (old team, added members) loses it
+    const overwrites = [
+      { id: cfg.GUILD_ID, type: 0, allow: "0", deny: "1024" },
+      { id: t.userId, type: 1, allow: String(T_VIEW), deny: "0" },
+      { id: appId, type: 1, allow: String(T_VIEW | 16n), deny: "0" }
+    ].concat(staff.map((r) => ({ id: r, type: 0, allow: String(T_VIEW), deny: "0" })));
+    const body = { permission_overwrites: overwrites };
+    const cat = categoryFor(to);
+    if (cat) body.parent_id = cat;
+    const reason = "Ticket moved to " + TICKET_KINDS[to].label + " by " + displayName(userOf(i), i.member);
+    let r = await rest("PATCH", "/channels/" + t.channelId, Object.assign({ name: ticketName(to, { username: t.name }) }, body), { reason });
+    if (!r.ok) r = await rest("PATCH", "/channels/" + t.channelId, body, { reason });   // the rename can be rate limited, the move must still happen
+    if (!r.ok) return followup(i, { content: "I couldn't move it: " + errText(r) + ". I need Manage Channels and Manage Roles." });
+    const from = t.kind;
+    t.kind = to; t.claimedBy = ""; ctx.save();
+    await followup(i, { content: "Moved to **" + TICKET_KINDS[to].label + "**. You no longer have access unless you are on that team." });
+    await postMessage(t.channelId, {
+      content: "<@" + t.userId + "> " + staff.map((x) => "<@&" + x + ">").join(" "),
+      allowed_mentions: { users: [t.userId], roles: staff },
+      embeds: [{ color: COLOR, title: TICKET_KINDS[to].emoji + " Moved to " + TICKET_KINDS[to].label,
+        description: "This ticket was moved from **" + TICKET_KINDS[from].label.toLowerCase() + "** to **" + TICKET_KINDS[to].label.toLowerCase() + "** by <@" + userOf(i).id + ">.\nOnly the " + (to === "creation" ? "Gang Creation Team" : "Gang Coordination Team") + " and <@" + t.userId + "> can see it now.",
+        footer: { text: "PSRP | Gang Support" }, timestamp: new Date().toISOString() }],
+      components: [{ type: 1, components: [
+        { type: 2, style: 3, label: "Claim", emoji: { name: "🙋" }, custom_id: "tk:claim" },
+        { type: 2, style: 4, label: "Close", emoji: { name: "🔒" }, custom_id: "tk:close" }
+      ] }]
+    });
   }
 
   async function cmdTicketUser(i, add) {
