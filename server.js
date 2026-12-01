@@ -639,4 +639,8 @@ function cleanupImages() {
 cleanupImages();
 setInterval(cleanupImages, 3600 * 1000).unref();
 
+// keep the server alive if something unexpected throws; the error is printed in the Railway logs instead
+process.on("uncaughtException", (e) => console.error("Uncaught error (still running):", e && e.stack || e));
+process.on("unhandledRejection", (e) => console.error("Unhandled promise error (still running):", e && e.stack || e));
+
 server.listen(PORT, () => { bot.start(); console.log("PSRP Gang Portal running on port " + PORT + " (" + PUBLIC_URL + ")"); });
