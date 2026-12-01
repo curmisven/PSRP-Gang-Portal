@@ -449,6 +449,14 @@ var INFO = {
 };
 var COORD = { "coord-info": 1, "coord-updates": 1, "coord-invites": 1, "coord-todo": 1, "coord-punish": 1, "coord-history": 1, "coord-logs": 1 };
 var COORD_TITLES = { "coord-updates": "Updates", "coord-invites": "Discord Invites", "coord-todo": "To Do List", "coord-punish": "Punishments", "coord-history": "Punishment History", "coord-logs": "Punishment Logs" };
+var PUNISH_DAYS = [[7, "1 week"], [14, "2 weeks"], [21, "3 weeks"], [30, "1 month"], [60, "2 months"], [90, "3 months"], [0, "Permanent"]];
+function daysLabel(d){ if (d === undefined || d === null) return "Not set"; for (var i = 0; i < PUNISH_DAYS.length; i++) if (PUNISH_DAYS[i][0] === d) return PUNISH_DAYS[i][1]; return d + " days"; }
+function activeText(p){
+  if (p.days === undefined || p.days === null) return "—";
+  if (!p.days) return "Permanent";
+  if (!p.expiresAt) return "Active for " + daysLabel(p.days);
+  return p.expiresAt > Date.now() ? "Active until " + fmtDate(p.expiresAt) : "Expired " + fmtDate(p.expiresAt);
+}
 var PUNISH_TYPES = ["Strike 1", "Strike 2", "Strike 3", "Terminated", "Blacklist"];
 var TYPE_IDS = ["cartels", "militia", "motorcycle-clubs", "street-gang", "criminal-org"];
 var CATS = [["cartels", "Cartel"], ["militia", "Militia"], ["motorcycle-clubs", "Motorcycle Club"], ["street-gang", "Street Gang"], ["criminal-org", "Criminal Org"]];
@@ -1512,7 +1520,7 @@ function renderCoord(view, body){
       gc.appendChild(gh);
       var grid = el("div", "mgrid");
       list.slice().sort(function(a, b){ return b.at - a.at; }).forEach(function(p){
-        grid.appendChild(mediaItem([["Username", p.name], ["Type", p.type], ["Reason", p.reason], ["Given by", p.by], ["Date", fmtDate(p.at)]], p.img, null));
+        grid.appendChild(mediaItem([["Username", p.name], ["Type", p.type], ["Active", activeText(p)], ["Reason", p.reason], ["Given by", p.by], ["Date", fmtDate(p.at)]], p.img, null));
       });
       gc.appendChild(grid);
       out.appendChild(gc);
@@ -1532,7 +1540,7 @@ function renderCoord(view, body){
       if (!list.length) { c.appendChild(el("div", "empty empty-pad", "Nothing here.")); return c; }
       var grid = el("div", "mgrid");
       list.slice().sort(function(a, b){ return b.at - a.at; }).forEach(function(p){
-        var rows = [["Discord ID", p.discordId], ["Username", p.name], ["Type", p.type], ["Reason", p.reason], ["Submitted by", p.by], ["Date", fmtDate(p.at)]];
+        var rows = [["Discord ID", p.discordId], ["Username", p.name], ["Type", p.type], ["Active for", daysLabel(p.days)], ["Reason", p.reason], ["Submitted by", p.by], ["Date", fmtDate(p.at)]];
         if (!withActions) rows.push(["Status", p.status === "approved" ? "Approved" : "Denied"]);
         var item = mediaItem(rows, p.img, null);
         if (withActions) {
@@ -1591,6 +1599,7 @@ function openPunish(){
       { key: "id", label: "Discord ID", maxlength: 24 },
       { key: "name", label: "Username", maxlength: 40 },
       { key: "type", label: "Punishment type", type: "select", options: [{ value: "", label: "Select a type" }].concat(PUNISH_TYPES.map(function(t){ return { value: t, label: t }; })) },
+      { key: "days", label: "Active for", type: "select", options: [{ value: "", label: "Select how long" }].concat(PUNISH_DAYS.map(function(d){ return { value: String(d[0]), label: d[1] }; })) },
       { key: "reason", label: "Reason", type: "textarea", maxlength: 500 },
       { key: "shot", label: "Proof", type: "file" }
     ],
@@ -1599,12 +1608,13 @@ function openPunish(){
       if (!validId(id)) return "The Discord ID must look like <@123456789012345678>.";
       if (!v.name) return "Enter the username.";
       if (PUNISH_TYPES.indexOf(v.type) === -1) return "Select the punishment type.";
+      if (v.days === "") return "Select how long the punishment stays active.";
       if (!v.reason) return "Enter the reason.";
       if (!v.shot) return "Add the proof screenshot.";
       return compress(v.shot).then(function(blob){
         return api("POST", "/api/punish-img", undefined, { rawType: "image/jpeg", rawBody: blob });
       }).then(function(r){
-        return api("POST", "/api/punishments", { discordId: id, name: v.name, type: v.type, reason: v.reason, img: r.id });
+        return api("POST", "/api/punishments", { discordId: id, name: v.name, type: v.type, reason: v.reason, days: Number(v.days), img: r.id });
       }).then(function(){
         alert("Submitted. It will count in the history once the owner approves it.");
         return null;
