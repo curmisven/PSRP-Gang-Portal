@@ -162,6 +162,98 @@ a.btn-sm{display:inline-block;text-decoration:none}
   .user span:last-child{display:none}
   .kv{grid-template-columns:100px 1fr}
 }
+
+/* ---- cleaner look: quieter labels, fewer boxes ---- */
+:root{--accent:#7c5cff;--accent-h:#6a49f0;--card:#0b0b10;--bd:#1d1d25;--hover:#14141b;--muted:#8b8b97;--tint:rgba(124,92,255,.14);--tint-fg:#c4b5fd}
+:root[data-theme="light"]{--card:#fff;--bd:#e5e5ec;--hover:#f1f1f6;--muted:#6b6b78;--tint:rgba(124,92,255,.10);--tint-fg:#5b3fe0}
+.btn{background:#5865F2}.btn:hover{background:#4752c4}
+body{font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.lcard h1{letter-spacing:.02em}
+
+/* sidebar */
+.side{width:248px;padding:20px 10px;gap:2px}
+.brand{padding:2px 12px 14px;font-size:1.2rem;letter-spacing:.04em}
+.brand small{font-size:.72rem;letter-spacing:.02em;font-weight:500;margin-top:1px}
+.sec{font-size:.74rem;letter-spacing:.02em;font-weight:600;color:var(--muted);opacity:.8;padding:18px 12px 6px}
+.sec::before{display:none}
+.nav{padding:8px 12px;font-size:.9rem;border-radius:8px;gap:11px;transition:background .12s,color .12s}
+.nav.active{color:var(--tint-fg);background:var(--tint)}
+.nav.active::before{display:none}
+.sub{gap:1px;padding:2px 0 4px}
+.sub .nav{padding:7px 12px 7px 22px;font-size:.86rem}
+
+/* top bar */
+.top{border-bottom-color:var(--bd);padding:12px 24px}
+.search,.icon{background:transparent}
+
+/* page header: plain heading instead of a heavy box */
+.dash{max-width:980px;padding:40px 32px 56px}
+.hero{background:none;border:0;border-radius:0;padding:0 0 22px;margin-bottom:6px}
+.eyebrow{font-size:.85rem;letter-spacing:0;color:var(--muted);margin-bottom:4px}
+.eyebrow:empty{display:none}
+.hero h2{font-size:clamp(1.5rem,4.5vw,1.9rem);font-weight:700;text-transform:none;letter-spacing:-.01em;line-height:1.2}
+.grad{background:none;-webkit-background-clip:initial;background-clip:initial;color:var(--muted);font-weight:600}
+.brand.grad{background:linear-gradient(90deg,#a855f7,#ec4899);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* cards */
+.card{border-radius:14px;padding:20px 22px;min-height:0;margin-bottom:18px}
+.head{font-size:.9rem;font-weight:600;letter-spacing:0;color:var(--fg);margin-bottom:14px;align-items:baseline}
+.head span:last-child{font-weight:500;font-size:.82rem;color:var(--muted)}
+.empty-pad{padding:28px 0 20px}
+.note{font-size:.85rem;line-height:1.55}
+
+/* lists */
+.lb-th{font-size:.8rem;letter-spacing:0;font-weight:500;padding-bottom:10px}
+.lb-row{padding:13px 8px}
+.lb-item{border-radius:8px}
+.lb-wrap{border-bottom:1px solid var(--bd)}
+.lb-wrap .lb-item{border-bottom:0}
+.lb-panel{margin:0 8px 6px;padding:14px 16px!important;background:var(--hover);border-radius:10px}
+.lb-panel>div:first-child{font-size:.8rem!important;letter-spacing:0!important;font-weight:600;margin-bottom:6px!important}
+
+/* detail rows */
+.kv{grid-template-columns:170px 1fr;padding:12px 0}
+.kv span:first-child{font-size:.88rem;letter-spacing:0;text-transform:none;padding-top:0}
+.actions{margin-top:20px}
+
+/* tabs */
+.tabs{gap:2px;margin-bottom:18px}
+.tab{padding:10px 14px;font-size:.9rem}
+.tab.active{color:var(--tint-fg);border-bottom-color:var(--accent)}
+
+/* tables */
+.sheet-wrap{border-radius:10px}
+.sheet th{font-size:.8rem;letter-spacing:0;font-weight:600;color:var(--muted)}
+.sheet th,.sheet td{border-color:var(--bd)}
+.rhead{font-size:.8rem;letter-spacing:0}
+
+/* forms and popups */
+.mbox,.lcard{border-radius:16px}
+.mbox label,.cform label{font-size:.85rem;letter-spacing:0;text-transform:none;font-weight:500;color:var(--fg);opacity:.85}
+.mrow span{font-size:.82rem;letter-spacing:0;text-transform:none}
+.mitem{border-radius:10px}
+.btn-sm,.btn-ghost,.btn-danger{padding:9px 16px;border-radius:8px;font-size:.88rem}
+.btn-xs{padding:5px 11px}
+.bar{margin-bottom:14px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn-quiet{border-color:var(--bd);color:var(--fg)}
+.btn-quiet:hover{background:var(--hover)}
+.lb-panel .actions{margin-top:12px!important}
+
+a{color:var(--tint-fg)}
+.btn-sm,a.btn-sm{color:#fff}
+.inv-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--bd);font-size:.95rem}
+.inv-row>span{overflow-wrap:anywhere;min-width:0}
+.inv-row>.btn-xs{flex:none}
+.inv-row .rxbtn:hover{color:var(--tint-fg)}
+.inv-row>span:last-child:not(:first-child){color:var(--muted);font-size:.82rem}
+@media(max-width:800px){
+  .search{width:auto;flex:1;min-width:0}
+  .right{flex:none;gap:8px}
+  .dash{padding:24px 16px 48px}
+  .kv{grid-template-columns:110px 1fr}
+  .side{width:260px}
+}
 </style>
 </head>
 <body>
@@ -181,8 +273,8 @@ a.btn-sm{display:inline-block;text-decoration:none}
 <div id="app" hidden>
   <div class="scrim" id="scrim"></div>
   <aside class="side" id="side">
-    <div class="brand grad">PSRP<small>GANG PORTAL</small></div>
-    <div class="sec">DASHBOARD</div>
+    <div class="brand grad">PSRP<small>Gang Portal</small></div>
+    <div class="sec">Dashboard</div>
 
     <button class="nav" data-view="home">
       <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span class="t">Home</span>
@@ -218,7 +310,7 @@ a.btn-sm{display:inline-block;text-decoration:none}
     </div>
 
     <div class="grp" id="typesWrap" hidden>
-      <div class="sec">GANG TYPES</div>
+      <div class="sec">Gang types</div>
       <button class="nav" data-view="cartels" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Cartels</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       <div class="sub" id="sub-cartels" hidden></div>
       <button class="nav" data-view="militia" data-type aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/></svg><span class="t">Militia</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -232,18 +324,18 @@ a.btn-sm{display:inline-block;text-decoration:none}
     </div>
 
     <div class="grp" id="coordWrap" hidden>
-      <div class="sec">GANG COORDINATORS</div>
-      <button class="nav" data-view="coord-info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Informations</span></button>
-      <button class="nav" data-view="coord-updates"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Updates</span></button>
-      <button class="nav" data-view="coord-invites"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Discord Invites</span></button>
-      <button class="nav" data-view="coord-todo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">To Do List</span></button>
-      <button class="nav" data-view="coord-punish"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Punishments</span></button>
+      <div class="sec">Gang coordinators</div>
+      <button class="nav" data-view="coord-info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span class="t">Informations</span></button>
+      <button class="nav" data-view="coord-updates"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg><span class="t">Updates</span></button>
+      <button class="nav" data-view="coord-invites"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="t">Discord Invites</span></button>
+      <button class="nav" data-view="coord-todo"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="t">To Do List</span></button>
+      <button class="nav" data-view="coord-punish"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></svg><span class="t">Punishments</span></button>
       <button class="nav" data-view="coord-history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Punishment History</span></button>
-      <button class="nav" data-view="coord-logs" id="navLogs" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="t">Punishment Logs</span></button>
+      <button class="nav" data-view="coord-logs" id="navLogs" hidden><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9z"/><path d="M9 12h6M9 16h4"/></svg><span class="t">Punishment Logs</span></button>
     </div>
 
     <div class="grp" id="createWrap" hidden>
-      <div class="sec">GANG CREATION TEAM</div>
+      <div class="sec">Gang creation team</div>
       <button class="nav" data-view="create-gang">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg><span class="t">Create a Gang</span>
       </button>
@@ -268,17 +360,17 @@ a.btn-sm{display:inline-block;text-decoration:none}
     <main class="dash">
       <div id="v-home">
         <section class="hero">
-          <div class="eyebrow">PSRP | GANG PORTAL</div>
+          <div class="eyebrow"></div>
           <h2><span id="greet">Good afternoon</span>, <span class="grad" id="who">Member</span></h2>
         </section>
         <section class="card">
-          <div class="head"><span>NEWS &amp; UPDATES</span><span>LAST 30 DAYS</span></div>
+          <div class="head"><span>News &amp; updates</span><span>Last 30 days</span></div>
           <div class="empty">Nothing new in the last 30 days.</div>
         </section>
       </div>
       <div id="v-page" hidden>
         <section class="hero">
-          <div class="eyebrow" id="pageEye">PSRP | GANG PORTAL</div>
+          <div class="eyebrow" id="pageEye"></div>
           <h2 id="pageTitle">Page</h2>
         </section>
         <div id="pageBody"></div>
@@ -488,12 +580,12 @@ window.addEventListener("pagehide", function(){ flushRoster(true); });
 function lbCard(list, sub, ctx){
   var c = el("section", "card");
   var h = el("div", "head");
-  h.appendChild(el("span", null, "GANGS"));
+  h.appendChild(el("span", null, "Gangs"));
   h.appendChild(el("span", null, sub));
   c.appendChild(h);
   var th = el("div", "lb-row lb-th");
-  th.appendChild(el("span", null, "GANG"));
-  th.appendChild(el("span", null, "HOURS"));
+  th.appendChild(el("span", null, "Gang"));
+  th.appendChild(el("span", null, "Hours"));
   c.appendChild(th);
   if (!list.length) { c.appendChild(el("div", "empty empty-pad", "No gangs added yet.")); return c; }
   list.slice().sort(function(a, b){ return (b.hours - a.hours) || a.name.localeCompare(b.name); }).forEach(function(g){
@@ -516,7 +608,7 @@ function lbCard(list, sub, ctx){
     var panel = el("div", "lb-panel");
     panel.hidden = true;
     panel.style.padding = "4px 4px 18px";
-    var lbl = el("div", null, "RECRUITMENT MESSAGE");
+    var lbl = el("div", null, "Recruitment message");
     lbl.style.cssText = "font-size:.7rem;letter-spacing:.2em;color:var(--muted);margin:0 0 8px";
     panel.appendChild(lbl);
     var msg = el("div", null, g.recruitment || "No recruitment message yet.");
@@ -525,7 +617,7 @@ function lbCard(list, sub, ctx){
     var pact = el("div", "actions");
     pact.style.marginTop = "14px";
     if (g.recruitment) {
-      var cpb = el("button", "btn-xs", "Copy message");
+      var cpb = el("button", "btn-xs btn-quiet", "Copy message");
       cpb.type = "button";
       cpb.addEventListener("click", function(ev){
         ev.stopPropagation();
@@ -535,7 +627,7 @@ function lbCard(list, sub, ctx){
       pact.appendChild(cpb);
     }
     if (full) {
-      var ob = el("button", "btn-xs", "Open gang");
+      var ob = el("button", "btn-xs btn-quiet", "Open gang");
       ob.type = "button";
       ob.addEventListener("click", function(ev){ ev.stopPropagation(); go(landing(full)); });
       pact.appendChild(ob);
@@ -583,7 +675,7 @@ function buildSheet(g){
   var editable = !!g.canEdit;
   var card = el("section", "card");
   var head = el("div", "head");
-  head.appendChild(el("span", null, "ROSTER"));
+  head.appendChild(el("span", null, "Roster"));
   var cnt = el("span", null, "");
   head.appendChild(cnt);
   card.appendChild(head);
@@ -591,7 +683,7 @@ function buildSheet(g){
   var table = el("table", "sheet");
   var thead = el("thead");
   var hr = el("tr");
-  ["#", "DISCORD ID", "USERNAME", "RANK", ""].forEach(function(h){ hr.appendChild(el("th", null, h)); });
+  ["#", "Discord ID", "Username", "Rank", ""].forEach(function(h){ hr.appendChild(el("th", null, h)); });
   thead.appendChild(hr);
   table.appendChild(thead);
   var tbody = el("tbody");
@@ -601,7 +693,7 @@ function buildSheet(g){
   if (!g.roster.length && editable) g.roster.push(newMember());
   rosterStat = null;
 
-  function upd(){ var n = rosterCount(g); cnt.textContent = n + (n === 1 ? " MEMBER" : " MEMBERS"); }
+  function upd(){ var n = rosterCount(g); cnt.textContent = n + (n === 1 ? " member" : " members"); }
   function flag(inp){ var v = inp.value.trim(); inp.classList.toggle("bad", v !== "" && !validId(v)); }
   function focusCell(r, c){
     var n = tbody.querySelector('input[data-r="' + r + '"][data-c="' + c + '"]');
@@ -841,10 +933,10 @@ function renderPage(view, kind, g){
   body.textContent = "";
   var eye = document.getElementById("pageEye");
   var title = document.getElementById("pageTitle");
-  eye.textContent = "PSRP | GANG PORTAL";
+  eye.textContent = "";
 
   if (kind === "gang") {
-    eye.textContent = g.type ? GROUPS[g.type].label.toUpperCase() : "TIER " + g.tier + " GANGS";
+    eye.textContent = g.type ? GROUPS[g.type].label : "Tier " + g.tier + " gangs";
     title.textContent = g.name;
     body.appendChild(gangTabs(g, "gang"));
     var card = el("section", "card");
@@ -893,8 +985,8 @@ function renderPage(view, kind, g){
     if (g.history.length) {
       var hc = el("section", "card");
       var hh = el("div", "head");
-      hh.appendChild(el("span", null, "TIER HISTORY"));
-      hh.appendChild(el("span", null, g.history.length + (g.history.length === 1 ? " CHANGE" : " CHANGES")));
+      hh.appendChild(el("span", null, "Tier history"));
+      hh.appendChild(el("span", null, g.history.length + (g.history.length === 1 ? " change" : " changes")));
       hc.appendChild(hh);
       g.history.slice().reverse().forEach(function(h){
         var row = el("div", "hist");
@@ -909,7 +1001,7 @@ function renderPage(view, kind, g){
   }
 
   if (kind === "roster") {
-    eye.textContent = g.name.toUpperCase();
+    eye.textContent = g.name;
     title.textContent = "Roster";
     body.appendChild(gangTabs(g, "roster"));
     body.appendChild(buildSheet(g));
@@ -917,12 +1009,12 @@ function renderPage(view, kind, g){
   }
 
   if (kind === "recruitment") {
-    eye.textContent = g.name.toUpperCase();
+    eye.textContent = g.name;
     title.textContent = "Recruitment Message";
     body.appendChild(gangTabs(g, "recruitment"));
     var rc = el("section", "card");
     var rh = el("div", "head");
-    rh.appendChild(el("span", null, "RECRUITMENT MESSAGE"));
+    rh.appendChild(el("span", null, "Recruitment message"));
     rh.appendChild(el("span", null, ""));
     rc.appendChild(rh);
     var ract = el("div", "actions");
@@ -952,12 +1044,12 @@ function renderPage(view, kind, g){
   }
 
   if (kind === "invite") {
-    eye.textContent = g.name.toUpperCase();
+    eye.textContent = g.name;
     title.textContent = "Discord Invite";
     body.appendChild(gangTabs(g, "invite"));
     var ic = el("section", "card");
     var ih = el("div", "head");
-    ih.appendChild(el("span", null, "DISCORD INVITE"));
+    ih.appendChild(el("span", null, "Discord invite"));
     ih.appendChild(el("span", null, ""));
     ic.appendChild(ih);
     var iact = el("div", "actions");
@@ -1002,7 +1094,7 @@ function renderPage(view, kind, g){
 
   if (MEDIA[kind]) {
     var M = MEDIA[kind];
-    eye.textContent = g.name.toUpperCase();
+    eye.textContent = g.name;
     title.textContent = M.title;
     body.appendChild(gangTabs(g, kind));
     if (g.canEdit) {
@@ -1014,7 +1106,7 @@ function renderPage(view, kind, g){
     }
     var mc = el("section", "card");
     var mh = el("div", "head");
-    mh.appendChild(el("span", null, M.title.toUpperCase()));
+    mh.appendChild(el("span", null, M.title));
     mh.appendChild(el("span", null, String(g[kind].length)));
     mc.appendChild(mh);
     if (!g[kind].length) mc.appendChild(el("div", "empty empty-pad", M.empty));
@@ -1037,7 +1129,7 @@ function renderPage(view, kind, g){
   }
 
   if (view === "create-gang") {
-    eye.textContent = "GANG CREATION TEAM";
+    eye.textContent = "Gang creation team";
     title.textContent = "Create a Gang";
     body.appendChild(buildCreateForm());
     return;
@@ -1047,14 +1139,14 @@ function renderPage(view, kind, g){
     title.textContent = GROUPS[view].label;
     var isType = GROUPS[view].type;
     var list = dir.filter(function(x){ return isType ? x.type === view : x.tier === Number(view.slice(5)); });
-    body.appendChild(lbCard(list, GROUPS[view].label.toUpperCase(), isType ? "type" : "tier"));
+    body.appendChild(lbCard(list, GROUPS[view].label, isType ? "type" : "tier"));
     return;
   }
 
   title.textContent = has(INFO, view) ? INFO[view] : "Page";
-  if (has(COORD, view) && view !== "coord-info") { eye.textContent = "GANG COORDINATORS"; title.textContent = COORD_TITLES[view]; renderCoord(view, body); return; }
+  if (has(COORD, view) && view !== "coord-info") { eye.textContent = "Gang coordinators"; title.textContent = COORD_TITLES[view]; renderCoord(view, body); return; }
   if (has(INFO, view)) {
-    if (view === "coord-info") eye.textContent = "GANG COORDINATORS";
+    if (view === "coord-info") eye.textContent = "Gang coordinators";
     var list2 = docs[view] || [];
     if (me.isAdmin) {
       var dbar = el("div", "bar");
@@ -1071,7 +1163,7 @@ function renderPage(view, kind, g){
     list2.forEach(function(d){
       var dc = el("section", "card");
       var dh = el("div", "head");
-      dh.appendChild(el("span", null, d.title.toUpperCase()));
+      dh.appendChild(el("span", null, d.title));
       dh.appendChild(el("span", null, d.at ? new Date(d.at).toLocaleDateString() : ""));
       dc.appendChild(dh);
       if (d.text) {
@@ -1291,7 +1383,7 @@ function renderCoord(view, body){
     coord.updates.forEach(function(u){
       var c = el("section", "card");
       var h = el("div", "head");
-      h.appendChild(el("span", null, u.title.toUpperCase()));
+      h.appendChild(el("span", null, u.title));
       h.appendChild(el("span", null, fmtDate(u.at)));
       c.appendChild(h);
       var tx = el("p", "note", u.text);
@@ -1314,12 +1406,12 @@ function renderCoord(view, body){
   if (view === "coord-invites") {
     var c = el("section", "card");
     var h = el("div", "head");
-    h.appendChild(el("span", null, "DISCORD INVITES"));
+    h.appendChild(el("span", null, "Discord invites"));
     h.appendChild(el("span", null, String(coord.invites.length)));
     c.appendChild(h);
     if (!coord.invites.length) c.appendChild(el("div", "empty empty-pad", "No gangs with invites yet."));
     coord.invites.slice().sort(byName).forEach(function(g){
-      var row = el("div", "kv");
+      var row = el("div", "inv-row");
       var line = el("span", null, "");
       line.style.textTransform = "none"; line.style.letterSpacing = "0"; line.style.fontSize = ".95rem"; line.style.color = "var(--fg)"; line.style.overflowWrap = "anywhere";
       line.appendChild(el("b", null, g.name));
@@ -1328,7 +1420,7 @@ function renderCoord(view, body){
       a.href = g.invite; a.target = "_blank"; a.rel = "noopener noreferrer";
       line.appendChild(a);
       row.appendChild(line);
-      var cp = el("button", "btn-xs", "Copy");
+      var cp = el("button", "btn-xs btn-quiet", "Copy");
       cp.type = "button";
       cp.addEventListener("click", function(){
         copyText(g.invite).then(function(){ cp.textContent = "Copied!"; }, function(){ cp.textContent = "Copy failed"; });
@@ -1346,12 +1438,12 @@ function renderCoord(view, body){
     var tc = el("section", "card");
     var th = el("div", "head");
     var doneN = coord.todos.filter(function(t){ return t.done; }).length;
-    th.appendChild(el("span", null, "TO DO LIST"));
-    th.appendChild(el("span", null, doneN + " / " + coord.todos.length + " DONE"));
+    th.appendChild(el("span", null, "To-do list"));
+    th.appendChild(el("span", null, doneN + " / " + coord.todos.length + " done"));
     tc.appendChild(th);
     if (!coord.todos.length) tc.appendChild(el("div", "empty empty-pad", "No tasks yet."));
     coord.todos.forEach(function(t){
-      var row = el("div", "kv");
+      var row = el("div", "inv-row");
       var left = el("span", null, "");
       left.style.textTransform = "none"; left.style.letterSpacing = "0"; left.style.fontSize = ".95rem"; left.style.color = "var(--fg)";
       var box = el("button", "rxbtn", t.done ? "☑" : "☐");
@@ -1415,7 +1507,7 @@ function renderCoord(view, body){
       if (!list.length) { out.appendChild(emptyCard("No punishment history for this member.")); return; }
       var gc = el("section", "card");
       var gh = el("div", "head");
-      gh.appendChild(el("span", null, "PUNISHMENTS"));
+      gh.appendChild(el("span", null, "Punishments"));
       gh.appendChild(el("span", null, String(list.length)));
       gc.appendChild(gh);
       var grid = el("div", "mgrid");
@@ -1464,8 +1556,8 @@ function renderCoord(view, body){
       c.appendChild(grid);
       return c;
     }
-    body.appendChild(section("WAITING FOR APPROVAL", pend, true));
-    body.appendChild(section("REVIEWED", rest, false));
+    body.appendChild(section("Waiting for approval", pend, true));
+    body.appendChild(section("Reviewed", rest, false));
     return;
   }
 }
