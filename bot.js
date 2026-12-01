@@ -304,7 +304,7 @@ module.exports = function createBot(ctx) {
     }
   }
 
-  const stickyBody = (text) => "__**Stickied Message:**__\n" + text;
+  const stickyBody = (text) => "__**Stickied Message:**__\n\n" + text;
   const stickyTimers = {}, stickyBusy = {};
 
   // someone just sent a message in a channel with a sticky: wait a moment (so a burst of messages is one repost), then move the sticky to the bottom
