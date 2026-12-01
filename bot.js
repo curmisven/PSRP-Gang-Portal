@@ -304,6 +304,42 @@ module.exports = function createBot(ctx) {
     }
   }
 
+  const stickyBody = (text) => "__**Stickied Message:**__\n" + text;
+  const stickyTimers = {}, stickyBusy = {};
+
+  // someone just sent a message in a channel with a sticky: wait a moment (so a burst of messages is one repost), then move the sticky to the bottom
+  function scheduleSticky(ch) {
+    if (stickyTimers[ch]) return;
+    stickyTimers[ch] = setTimeout(() => {
+      delete stickyTimers[ch];
+      repostSticky(ch).catch((e) => console.error("sticky:", e.message));
+    }, 800);
+  }
+  // delete the remembered sticky, plus any older copy of it the bot left in the last few messages
+  async function clearOldStickies(ch, s) {
+    const ids = new Set();
+    if (s.messageId) ids.add(String(s.messageId));
+    const recent = await rest("GET", "/channels/" + ch + "/messages?limit=20");
+    if (recent.ok && Array.isArray(recent.body)) {
+      recent.body.forEach((m) => {
+        if (m && m.author && String(m.author.id) === String(appId) && typeof m.content === "string" && m.content.indexOf("__**Stickied Message:**__") === 0) ids.add(String(m.id));
+      });
+    }
+    for (const id of ids) await rest("DELETE", "/channels/" + ch + "/messages/" + id);
+  }
+  async function repostSticky(ch) {
+    const d = db(), s = d.stickies && d.stickies[ch];
+    if (!s) return;
+    if (stickyBusy[ch]) { scheduleSticky(ch); return; }
+    stickyBusy[ch] = true;
+    try {
+      await clearOldStickies(ch, s);
+      const m = await postMessage(ch, { content: stickyBody(s.text), allowed_mentions: { parse: [] } });
+      if (m.ok) { s.messageId = m.body.id; ctx.save(); }
+      else if (m.status === 404) { delete d.stickies[ch]; ctx.save(); }
+    } finally { stickyBusy[ch] = false; }
+  }
+
   async function cmdSticky(i) {
     if (!isStaff(i)) return say("Only gang coordinators can manage sticky messages.");
     const ch = i.channel_id;
@@ -321,7 +357,7 @@ module.exports = function createBot(ctx) {
     if (Object.keys(d.stickies).length >= 25 && !d.stickies[ch]) return say("Too many sticky messages. Remove one first.");
     const old = d.stickies[ch];
     if (old && old.messageId) rest("DELETE", "/channels/" + ch + "/messages/" + old.messageId);
-    const m = await postMessage(ch, { content: text, allowed_mentions: { parse: [] } });
+    const m = await postMessage(ch, { content: stickyBody(text), allowed_mentions: { parse: [] } });
     if (!m.ok) return say("I couldn't post in this channel: " + errText(m) + ". Give the bot View Channel and Send Messages here.");
     d.stickies[ch] = { text, messageId: m.body.id, by: String(userOf(i).id) };
     ctx.save();
@@ -830,7 +866,7 @@ module.exports = function createBot(ctx) {
         const top = Array.isArray(last.body) && last.body[0];
         if (top && top.id === s.messageId) continue;
         if (s.messageId) await rest("DELETE", "/channels/" + ch + "/messages/" + s.messageId);
-        const m = await postMessage(ch, { content: s.text, allowed_mentions: { parse: [] } });
+        const m = await postMessage(ch, { content: stickyBody(s.text), allowed_mentions: { parse: [] } });
         if (m.ok) { s.messageId = m.body.id; stickyChanged = true; }
       }
       if (stickyChanged) ctx.save();
@@ -882,12 +918,18 @@ module.exports = function createBot(ctx) {
           if (!acked) { try { mine.close(4000); } catch (e) {} return; }
           acked = false; gwSend({ op: 1, d: seq });
         }, iv);
-        gwSend({ op: 2, d: { token: cfg.TOKEN, intents: 4096, properties: { os: "linux", browser: "psrp-portal", device: "psrp-portal" },
+        gwSend({ op: 2, d: { token: cfg.TOKEN, intents: 4608, properties: { os: "linux", browser: "psrp-portal", device: "psrp-portal" },
           presence: { status: "online", afk: false, activities: [{ name: "PSRP Gang Portal", type: 3 }] } } });
       } else if (p.op === 11) { acked = true; }
       else if (p.op === 1) { gwSend({ op: 1, d: seq }); }
       else if (p.op === 7 || p.op === 9) { try { mine.close(4000); } catch (e) {} }
-      else if (p.t === "MESSAGE_CREATE") { forwardDm(p.d).catch((e) => console.error("dm forward:", e.message)); }
+      else if (p.t === "MESSAGE_CREATE") {
+        const m = p.d || {};
+        if (m.guild_id) {
+          const s = db().stickies && db().stickies[m.channel_id];
+          if (s && m.id !== s.messageId && !(m.author && String(m.author.id) === String(appId))) scheduleSticky(m.channel_id);
+        } else forwardDm(m).catch((e) => console.error("dm forward:", e.message));
+      }
       else if (p.t === "READY") { backoff = 2000; console.log("Discord bot: online."); }
     };
     mine.onclose = (ev) => {
