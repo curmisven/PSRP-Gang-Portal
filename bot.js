@@ -458,12 +458,53 @@ module.exports = function createBot(ctx) {
     } finally { busy = false; }
   }
 
+  /* ---------- online status: a light connection to Discord's gateway ---------- */
+  let ws = null, hbTimer = null, seq = null, backoff = 2000, acked = true, stopped = false;
+  function gwSend(o) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} }
+  function connectGateway() {
+    if (stopped) return;
+    if (typeof WebSocket === "undefined") { console.warn("Discord bot: this Node version has no WebSocket (needs Node 22), so the bot will show as offline. Commands still work."); stopped = true; return; }
+    try { ws = new WebSocket(cfg.GATEWAY_URL || "wss://gateway.discord.gg/?v=10&encoding=json"); } catch (e) { return setTimeout(connectGateway, backoff); }
+    const mine = ws;
+    mine.onmessage = (ev) => {
+      let p; try { p = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data)); } catch (e) { return; }
+      if (p.s != null) seq = p.s;
+      if (p.op === 10) {
+        clearInterval(hbTimer);
+        const iv = Number(p.d && p.d.heartbeat_interval) || 41250;
+        acked = true;
+        setTimeout(() => gwSend({ op: 1, d: seq }), Math.floor(iv * Math.random()));
+        hbTimer = setInterval(() => {
+          if (!acked) { try { mine.close(4000); } catch (e) {} return; }
+          acked = false; gwSend({ op: 1, d: seq });
+        }, iv);
+        gwSend({ op: 2, d: { token: cfg.TOKEN, intents: 0, properties: { os: "linux", browser: "psrp-portal", device: "psrp-portal" },
+          presence: { status: "online", afk: false, activities: [{ name: "PSRP Gang Portal", type: 3 }] } } });
+      } else if (p.op === 11) { acked = true; }
+      else if (p.op === 1) { gwSend({ op: 1, d: seq }); }
+      else if (p.op === 7 || p.op === 9) { try { mine.close(4000); } catch (e) {} }
+      else if (p.t === "READY") { backoff = 2000; console.log("Discord bot: online."); }
+    };
+    mine.onclose = (ev) => {
+      clearInterval(hbTimer);
+      if (ev && [4004, 4010, 4011, 4012, 4013, 4014].indexOf(ev.code) !== -1) {
+        stopped = true;
+        console.error("Discord bot: Discord refused the connection (code " + ev.code + "). Check DISCORD_BOT_TOKEN. The bot will show as offline, commands still work.");
+        return;
+      }
+      setTimeout(connectGateway, backoff);
+      backoff = Math.min(backoff * 2, 60000);
+    };
+    mine.onerror = () => {};
+  }
+
   function start() {
     if (!enabled) {
       console.warn("Discord bot is off. Set DISCORD_BOT_TOKEN and DISCORD_PUBLIC_KEY to turn it on.");
       return;
     }
     registerCommands();
+    connectGateway();
     setInterval(tick, cfg.TICK_MS || 15000).unref();
   }
 
