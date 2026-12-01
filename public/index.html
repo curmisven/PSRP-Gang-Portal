@@ -1488,7 +1488,7 @@ function renderCoord(view, body){
   if (view === "coord-punish") {
     body.appendChild(barWith("+ New Punishment", function(){ openPunish(); }));
     var pc = el("section", "card");
-    pc.appendChild(el("div", "empty empty-pad", "Submit a punishment with the Discord ID, username, type, reason and proof. It is sent to the owner for approval before it counts in the history."));
+    pc.appendChild(el("div", "empty empty-pad", "Submit a punishment with the Discord ID, username, type, reason and proof. It is sent to the member and the punishment channel right away. The portal owner can deny it afterwards if needed."));
     body.appendChild(pc);
     return;
   }
@@ -1530,8 +1530,9 @@ function renderCoord(view, body){
 
   if (view === "coord-logs") {
     var pend = coord.punishments.filter(function(p){ return p.status === "pending"; });
-    var rest = coord.punishments.filter(function(p){ return p.status !== "pending"; });
-    function section(title, list, withActions){
+    var live = coord.punishments.filter(function(p){ return p.status === "approved"; });
+    var gone = coord.punishments.filter(function(p){ return p.status === "denied"; });
+    function section(title, list, actions){
       var c = el("section", "card");
       var h = el("div", "head");
       h.appendChild(el("span", null, title));
@@ -1541,14 +1542,14 @@ function renderCoord(view, body){
       var grid = el("div", "mgrid");
       list.slice().sort(function(a, b){ return b.at - a.at; }).forEach(function(p){
         var rows = [["Discord ID", p.discordId], ["Username", p.name], ["Type", p.type], ["Active for", daysLabel(p.days)], ["Reason", p.reason], ["Submitted by", p.by], ["Date", fmtDate(p.at)]];
-        if (!withActions) rows.push(["Status", p.status === "approved" ? "Approved" : "Denied"]);
         var item = mediaItem(rows, p.img, null);
-        if (withActions) {
+        if (actions && actions.length) {
           var act = el("div", "actions");
-          [["approved", "Approve", "btn-sm"], ["denied", "Deny", "btn-danger"]].forEach(function(x){
+          actions.forEach(function(x){
             var b = el("button", x[2], x[1]);
             b.type = "button";
             b.addEventListener("click", function(){
+              if (x[0] === "denied" && !confirm("Deny this punishment? It will be marked as denied in the punishment channel.")) return;
               b.disabled = true;
               api("POST", "/api/punishments/" + p.id + "/review", { decision: x[0] }).then(function(r){
                 coord.punishments = r.punishments; coord.pendingCount = r.pendingCount;
@@ -1564,8 +1565,9 @@ function renderCoord(view, body){
       c.appendChild(grid);
       return c;
     }
-    body.appendChild(section("Waiting for approval", pend, true));
-    body.appendChild(section("Reviewed", rest, false));
+    if (pend.length) body.appendChild(section("Old requests waiting", pend, [["approved", "Approve", "btn-sm"], ["denied", "Deny", "btn-danger"]]));
+    body.appendChild(section("Sent (you can deny if needed)", live, [["denied", "Deny", "btn-danger"]]));
+    body.appendChild(section("Denied", gone, []));
     return;
   }
 }
