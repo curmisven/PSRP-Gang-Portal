@@ -20,6 +20,12 @@ const ids = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolea
 const ROLE_COORDINATOR = ids(process.env.ROLE_COORDINATOR);   // Gang Coordinators
 const ROLE_CREATION = ids(process.env.ROLE_CREATION);         // Gang Creation Team
 const ADMIN_IDS = ids(process.env.ADMIN_IDS);                   // Discord user IDs allowed to add documents
+const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || "";
+const BOT_PUBLIC_KEY = (process.env.DISCORD_PUBLIC_KEY || "").trim();
+const TODO_CHANNEL = process.env.TODO_CHANNEL_ID || "";         // where task reminders are posted
+const PUNISH_CHANNEL = process.env.PUNISH_CHANNEL_ID || "";     // where punishments are posted
+const VC_CATEGORY = process.env.VC_CATEGORY_ID || "";           // optional category for new gang voice channels
+const TODO_REMIND_HOURS = Number(process.env.TODO_REMIND_HOURS) || 24;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const DISCORD_API = (process.env.DISCORD_API_BASE || "https://discord.com/api/v10").replace(/\/+$/, "");
 const DISCORD_AUTH_URL = process.env.DISCORD_AUTH_URL || "https://discord.com/oauth2/authorize";
@@ -42,6 +48,8 @@ try {
   if (e.code !== "ENOENT") { console.error("Could not read " + DB_FILE + ": " + e.message + ". Refusing to start so no data is overwritten."); process.exit(1); }
 }
 db.gangs = Array.isArray(db.gangs) ? db.gangs : [];
+db.reminders = Array.isArray(db.reminders) ? db.reminders : [];
+db.stickies = db.stickies && typeof db.stickies === "object" ? db.stickies : {};
 db.updates = Array.isArray(db.updates) ? db.updates : [];
 db.todos = Array.isArray(db.todos) ? db.todos : [];
 db.punishments = Array.isArray(db.punishments) ? db.punishments : [];
@@ -234,6 +242,19 @@ function removeImage(imgId) {
   fs.unlink(path.join(DATA_DIR, "img", imgId + ".jpg"), () => {});
 }
 
+const bot = require("./bot")({
+  db: () => db,
+  save: () => save(),
+  uid: () => uid(),
+  parseInvite: (v) => parseInvite(v),
+  readImage: (id) => { try { return fs.readFileSync(path.join(DATA_DIR, "img", String(id).replace(/[^a-z0-9-]/gi, "") + ".jpg")); } catch (e) { return null; } },
+  config: {
+    API: DISCORD_API, TOKEN: BOT_TOKEN, PUBLIC_KEY: BOT_PUBLIC_KEY, CLIENT_ID: process.env.DISCORD_BOT_CLIENT_ID || CLIENT_ID, GUILD_ID, PUBLIC_URL,
+    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TODO_REMIND_HOURS,
+    TICK_MS: Number(process.env.BOT_TICK_MS) || 15000
+  }
+});
+
 function docsFor(s) {
   const out = {};
   for (const k of Object.keys(db.docs)) if (k !== "coord-info" || inCoord(s)) out[k] = db.docs[k];
@@ -325,8 +346,10 @@ async function handleApi(req, res, url, s) {
       const text = str(b.text, 300);
       if (!text) return fail(res, 400, "Enter the task.");
       if (db.todos.length >= 200) return fail(res, 400, "Too many tasks.");
-      db.todos.push({ id: uid(), text, done: false, doneBy: "", doneAt: 0, at: Date.now() });
+      const todo = { id: uid(), text, done: false, doneBy: "", doneAt: 0, at: Date.now(), remindedAt: 0 };
+      db.todos.push(todo);
       save();
+      bot.notifyTodoCreated(todo).catch(() => {});
       return sendJson(res, 200, { todos: db.todos });
     }
     m = /^\/api\/todos\/([a-f0-9]{16})(?:\/(done))?$/.exec(p);
@@ -340,7 +363,9 @@ async function handleApi(req, res, url, s) {
         t.done = done;
         t.doneBy = done ? s.name : "";
         t.doneAt = done ? Date.now() : 0;
+        if (!done) t.remindedAt = Date.now();
         save();
+        if (done) bot.notifyTodoDone(t).catch(() => {});
         return sendJson(res, 200, { todos: db.todos });
       }
       if (!m[2] && method === "DELETE") {
@@ -393,6 +418,7 @@ async function handleApi(req, res, url, s) {
       if (b.decision !== "approved" && b.decision !== "denied") return fail(res, 400, "Invalid decision.");
       pu.status = b.decision; pu.reviewedBy = s.name; pu.reviewedAt = Date.now();
       save();
+      if (pu.status === "approved") bot.notifyPunishment(pu).catch(() => {});
       return sendJson(res, 200, { punishments: coordData(s).punishments, pendingCount: coordData(s).pendingCount });
     }
     return fail(res, 405, "Not allowed.");
@@ -566,6 +592,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === "POST" && p === "/discord/interactions") {
+      const raw = await readBody(req, 100 * 1024);
+      return await bot.handleInteraction(req, res, raw);
+    }
+
     if (req.method === "GET" && p === "/auth/login") {
       if (!CLIENT_ID || !CLIENT_SECRET || !GUILD_ID) return redirect(res, "/?error=failed");
       return loginRedirect(res, url.searchParams.get("prompt") === "consent" ? "consent" : "none");
@@ -602,4 +633,4 @@ function cleanupImages() {
 cleanupImages();
 setInterval(cleanupImages, 3600 * 1000).unref();
 
-server.listen(PORT, () => console.log("PSRP Gang Portal running on port " + PORT + " (" + PUBLIC_URL + ")"));
+server.listen(PORT, () => { bot.start(); console.log("PSRP Gang Portal running on port " + PORT + " (" + PUBLIC_URL + ")"); });
