@@ -25,7 +25,10 @@ const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || "";
 const BOT_PUBLIC_KEY = (process.env.DISCORD_PUBLIC_KEY || "").trim();
 const TODO_CHANNEL = process.env.TODO_CHANNEL_ID || "";         // where task reminders are posted
 const PUNISH_CHANNEL = process.env.PUNISH_CHANNEL_ID || "1577084861011992762";     // where punishments are posted
-const VC_CATEGORY = process.env.VC_CATEGORY_ID || "";           // optional category for new gang voice channels
+const VC_CATEGORY = process.env.VC_CATEGORY_ID || "";
+const TICKET_CATEGORY = process.env.TICKET_CATEGORY_ID || "";   // optional category for new ticket channels
+const TICKET_LOG = process.env.TICKET_LOG_CHANNEL_ID || "";     // optional channel that receives closed-ticket transcripts
+const TICKET_ROLES = ids(process.env.TICKET_STAFF_ROLE_IDS);    // extra roles that can see tickets (coordinators always can)           // optional category for new gang voice channels
 const DM_CHANNEL = process.env.DM_CHANNEL_ID || "1577348312300912640";   // where messages sent to the bot in DMs are copied
 const TODO_REMIND_HOURS = Number(process.env.TODO_REMIND_HOURS) || 24;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -113,14 +116,15 @@ function getSession(req) {
 
 /* ---------- permissions ---------- */
 const hasAny = (roles, wanted) => wanted.some((r) => roles.indexOf(r) !== -1);
-const isCoordinator = (s) => hasAny(s.roles, ROLE_COORDINATOR);
-const canCreate = (s) => hasAny(s.roles, ROLE_CREATION);
 const isAdmin = (s) => ADMIN_IDS.indexOf(s.userId) !== -1;
+// the portal admin (ADMIN_IDS) can do everything on the website without needing any Discord role
+const isCoordinator = (s) => isAdmin(s) || hasAny(s.roles, ROLE_COORDINATOR);
+const canCreate = (s) => isAdmin(s) || hasAny(s.roles, ROLE_CREATION);
 const inCoord = (s) => isCoordinator(s) || isAdmin(s);
 const canPunish = (s) => inCoord(s) || hasAny(s.roles, ROLE_PUNISH);
 const punishOnly = (s) => canPunish(s) && !inCoord(s);
 const canViewAll = (s) => isCoordinator(s) || canCreate(s);
-const canEdit = (s, g) => s.roles.indexOf(g.commandRoleId) !== -1;
+const canEdit = (s, g) => isAdmin(s) || s.roles.indexOf(g.commandRoleId) !== -1;
 const isMember = (s, g) => {
   const me = ("<@" + s.userId + ">").toLowerCase();
   if (String(g.ownerId || "").toLowerCase() === me) return true;
@@ -255,7 +259,7 @@ const bot = require("./bot")({
   readImage: (id) => { try { return fs.readFileSync(path.join(DATA_DIR, "img", String(id).replace(/[^a-z0-9-]/gi, "") + ".jpg")); } catch (e) { return null; } },
   config: {
     API: DISCORD_API, TOKEN: BOT_TOKEN, PUBLIC_KEY: BOT_PUBLIC_KEY, CLIENT_ID: process.env.DISCORD_BOT_CLIENT_ID || CLIENT_ID, GUILD_ID, PUBLIC_URL,
-    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TODO_REMIND_HOURS, DM_CHANNEL,
+    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TICKET_CATEGORY, TICKET_LOG, TICKET_ROLES, TODO_REMIND_HOURS, DM_CHANNEL,
     TICK_MS: Number(process.env.BOT_TICK_MS) || 15000,
     GATEWAY_URL: process.env.BOT_GATEWAY_URL || ""
   }
