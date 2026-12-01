@@ -423,6 +423,19 @@ module.exports = function createBot(ctx) {
     }
   }
 
+  async function notifyPunishmentDenied(p, who) {
+    if (!enabled) return;
+    const id = digits(p.discordId);
+    const embed = {
+      color: 0x6b7280, title: "Punishment denied",
+      description: "The **" + p.type + "** for " + (id ? "<@" + id + ">" : p.discordId) + " was denied and no longer counts.",
+      fields: [{ name: "Denied by", value: who || "Management", inline: true }, { name: "Reason it was issued", value: quote(p.reason) }],
+      footer: { text: "PSRP | Gang Portal  •  Case " + String(p.id || "").slice(0, 6) }, timestamp: new Date().toISOString()
+    };
+    if (cfg.PUNISH_CHANNEL) await postMessage(cfg.PUNISH_CHANNEL, { embeds: [embed], allowed_mentions: { parse: [] } });
+    if (id) await dm(id, { embeds: [embed] });
+  }
+
   /* ---------- background jobs: reminders, task nags, sticky messages ---------- */
   let busy = false;
   async function tick() {
@@ -553,5 +566,5 @@ module.exports = function createBot(ctx) {
     setInterval(tick, cfg.TICK_MS || 15000).unref();
   }
 
-  return { enabled, handleInteraction, notifyTodoCreated, notifyTodoDone, notifyPunishment, start, tick };
+  return { enabled, handleInteraction, notifyTodoCreated, notifyTodoDone, notifyPunishment, notifyPunishmentDenied, start, tick };
 };
