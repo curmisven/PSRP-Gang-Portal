@@ -18,6 +18,7 @@ const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET || "";
 const GUILD_ID = process.env.DISCORD_GUILD_ID || "";
 const ids = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
 const ROLE_COORDINATOR = ids(process.env.ROLE_COORDINATOR);   // Gang Coordinators
+const ROLE_PUNISH = ids(process.env.ROLE_PUNISH || "1573954277704208518,1573954277704208516");   // may issue punishments (nothing else)
 const ROLE_CREATION = ids(process.env.ROLE_CREATION);         // Gang Creation Team
 const ADMIN_IDS = ids(process.env.ADMIN_IDS);                   // Discord user IDs allowed to add documents
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || "";
@@ -116,6 +117,8 @@ const isCoordinator = (s) => hasAny(s.roles, ROLE_COORDINATOR);
 const canCreate = (s) => hasAny(s.roles, ROLE_CREATION);
 const isAdmin = (s) => ADMIN_IDS.indexOf(s.userId) !== -1;
 const inCoord = (s) => isCoordinator(s) || isAdmin(s);
+const canPunish = (s) => inCoord(s) || hasAny(s.roles, ROLE_PUNISH);
+const punishOnly = (s) => canPunish(s) && !inCoord(s);
 const canViewAll = (s) => isCoordinator(s) || canCreate(s);
 const canEdit = (s, g) => s.roles.indexOf(g.commandRoleId) !== -1;
 const isMember = (s, g) => {
@@ -280,9 +283,9 @@ async function handleApi(req, res, url, s) {
 
   if (method === "GET" && p === "/api/state") {
     return sendJson(res, 200, {
-      me: { id: s.userId, name: s.name, avatar: s.avatar, canCreate: canCreate(s), isCoordinator: isCoordinator(s), canViewAll: canViewAll(s), isAdmin: isAdmin(s) },
+      me: { id: s.userId, name: s.name, avatar: s.avatar, canCreate: canCreate(s), isCoordinator: isCoordinator(s), canViewAll: canViewAll(s), isAdmin: isAdmin(s), punishOnly: punishOnly(s) },
       docs: docsFor(s),
-      coord: inCoord(s) ? coordData(s) : null,
+      coord: inCoord(s) ? coordData(s) : punishOnly(s) ? { updates: [], todos: [], invites: [], punishments: db.punishments.filter((p) => p.status === "approved") } : null,
       gangs: db.gangs.filter((g) => canView(s, g)).map((g) => view(g, s)),
       directory: db.gangs.map((g) => ({ id: g.id, name: g.name, type: g.type, tier: g.tier, hours: g.hours, recruitment: g.recruitment || "" }))
     });
@@ -382,7 +385,7 @@ async function handleApi(req, res, url, s) {
   }
 
   if (method === "POST" && p === "/api/punish-img") {
-    if (!inCoord(s)) return fail(res, 403, "Gang coordinators only.");
+    if (!canPunish(s)) return fail(res, 403, "You are not allowed to issue punishments.");
     const buf = await readBody(req, 6 * 1024 * 1024);
     if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return fail(res, 400, "Upload a JPG or PNG image.");
     if (Object.keys(db.imgs).length > 5000) return fail(res, 400, "Too many images.");
@@ -394,7 +397,7 @@ async function handleApi(req, res, url, s) {
   }
 
   if (p === "/api/punishments" || p.indexOf("/api/punishments/") === 0) {
-    if (!inCoord(s)) return fail(res, 403, "Gang coordinators only.");
+    if (!canPunish(s)) return fail(res, 403, "You are not allowed to issue punishments.");
     if (method === "POST" && p === "/api/punishments") {
       const b = await readJson(req);
       const discordId = fixId(b.discordId);
