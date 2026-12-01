@@ -489,12 +489,16 @@ module.exports = function createBot(ctx) {
   /* ---------- notifications from the website ---------- */
   function coordMentions() { return cfg.ROLE_COORDINATOR.map((r) => "<@&" + r + ">").join(" "); }
 
+  // a button under task messages that opens the portal
+  const portalButton = () => (/^https?:\/\//.test(cfg.PUBLIC_URL || "") ? [{ type: 1, components: [{ type: 2, style: 5, label: "Open the portal", emoji: { name: "🔗" }, url: cfg.PUBLIC_URL }] }] : []);
+
   async function notifyTodoCreated(t) {
     if (!enabled || !cfg.TODO_CHANNEL) return;
     const r = await postMessage(cfg.TODO_CHANNEL, {
       content: coordMentions(),
       allowed_mentions: { roles: cfg.ROLE_COORDINATOR },
-      embeds: [{ color: COLOR, title: "New task", description: t.text, footer: { text: "When it's done, tick it off on the portal's To Do List." } }]
+      embeds: [{ color: COLOR, title: "New task", description: t.text + "\n\n[Open the portal](" + cfg.PUBLIC_URL + ")", footer: { text: "When it's done, tick it off on the portal's To Do List." } }],
+      components: portalButton()
     });
     if (r.ok) { t.remindedAt = Date.now(); ctx.save(); }
   }
@@ -948,7 +952,8 @@ module.exports = function createBot(ctx) {
           const r = await postMessage(cfg.TODO_CHANNEL, {
             content: coordMentions(),
             allowed_mentions: { roles: cfg.ROLE_COORDINATOR },
-            embeds: [{ color: 0xf59e0b, title: "Reminder: task still open", description: t.text, footer: { text: "Tick it off on the portal's To Do List once it's done." } }]
+            embeds: [{ color: 0xf59e0b, title: "Reminder: task still open", description: t.text + "\n\n[Open the portal](" + cfg.PUBLIC_URL + ")", footer: { text: "Tick it off on the portal's To Do List once it's done." } }],
+            components: portalButton()
           });
           if (r.ok) { t.remindedAt = now; changed = true; }
         }
