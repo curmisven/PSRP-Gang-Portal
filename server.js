@@ -23,7 +23,7 @@ const ADMIN_IDS = ids(process.env.ADMIN_IDS);                   // Discord user 
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || "";
 const BOT_PUBLIC_KEY = (process.env.DISCORD_PUBLIC_KEY || "").trim();
 const TODO_CHANNEL = process.env.TODO_CHANNEL_ID || "";         // where task reminders are posted
-const PUNISH_CHANNEL = process.env.PUNISH_CHANNEL_ID || "";     // where punishments are posted
+const PUNISH_CHANNEL = process.env.PUNISH_CHANNEL_ID || "1577084861011992762";     // where punishments are posted
 const VC_CATEGORY = process.env.VC_CATEGORY_ID || "";           // optional category for new gang voice channels
 const DM_CHANNEL = process.env.DM_CHANNEL_ID || "1577348312300912640";   // where messages sent to the bot in DMs are copied
 const TODO_REMIND_HOURS = Number(process.env.TODO_REMIND_HOURS) || 24;
@@ -409,8 +409,12 @@ async function handleApi(req, res, url, s) {
       if (!reg || !reg.punish || reg.used || reg.userId !== s.userId) return fail(res, 400, "Add the proof screenshot.");
       if (db.punishments.length >= 5000) return fail(res, 400, "Too many punishments.");
       reg.used = true;
-      db.punishments.push({ id: uid(), discordId, name, type, reason, days, expiresAt: 0, img: b.img, status: "pending", by: s.name, byId: s.userId, at: Date.now(), reviewedBy: "", reviewedAt: 0 });
+      const now = Date.now();
+      // sent straight away; the portal owner can still deny it afterwards
+      const pu = { id: uid(), discordId, name, type, reason, days, expiresAt: days ? now + days * 86400000 : 0, img: b.img, status: "approved", by: s.name, byId: s.userId, at: now, reviewedBy: "", reviewedAt: 0 };
+      db.punishments.push(pu);
       save();
+      bot.notifyPunishment(pu).catch((e) => console.error("punishment notify:", e && e.message));
       return sendJson(res, 201, { ok: true });
     }
     m = /^\/api\/punishments\/([a-f0-9]{16})\/review$/.exec(p);
@@ -419,12 +423,14 @@ async function handleApi(req, res, url, s) {
       const b = await readJson(req);
       const pu = db.punishments.find((x) => x.id === m[1]);
       if (!pu) return fail(res, 404, "Not found.");
-      if (pu.status !== "pending") return fail(res, 400, "That punishment was already reviewed.");
+      if (pu.status === "denied") return fail(res, 400, "That punishment was already denied.");
       if (b.decision !== "approved" && b.decision !== "denied") return fail(res, 400, "Invalid decision.");
+      if (pu.status === "approved" && b.decision === "approved") return fail(res, 400, "That punishment is already active.");
       pu.status = b.decision; pu.reviewedBy = s.name; pu.reviewedAt = Date.now();
       if (pu.status === "approved") pu.expiresAt = pu.days ? Date.now() + pu.days * 86400000 : 0;
       save();
       if (pu.status === "approved") bot.notifyPunishment(pu).catch(() => {});
+      else bot.notifyPunishmentDenied(pu, s.name).catch(() => {});
       return sendJson(res, 200, { punishments: coordData(s).punishments, pendingCount: coordData(s).pendingCount });
     }
     return fail(res, 405, "Not allowed.");
