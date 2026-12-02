@@ -62,6 +62,25 @@ module.exports = function createBot(ctx) {
     return m.ok;
   }
 
+  /* ---------- general bot log (everything the bot does) ---------- */
+  function botLog(embed) {
+    if (!enabled || !cfg.BOT_LOG) return;
+    postMessage(cfg.BOT_LOG, { embeds: [Object.assign({ color: 0x6b7280, timestamp: new Date().toISOString() }, embed)], allowed_mentions: { parse: [] } }).catch(() => {});
+  }
+  const who = (u) => (u && u.id ? "<@" + u.id + "> (" + (u.username || u.id) + ")" : "Unknown");
+  function describeOptions(i) {
+    let list = (i.data && i.data.options) || [];
+    let name = "/" + i.data.name;
+    if (list[0] && list[0].type === 1) { name += " " + list[0].name; list = list[0].options || []; }
+    if (i.data.name === "remind") return { name, text: "" };   // personal reminders stay private
+    const text = list.map((o) => {
+      let v = String(o.value);
+      if (o.type === 6) v = "<@" + v + ">"; else if (o.type === 7) v = "<#" + v + ">"; else if (o.type === 8) v = "<@&" + v + ">";
+      return "**" + o.name + ":** " + v.replace(/\n/g, " ").slice(0, 120);
+    }).join("\n").slice(0, 900);
+    return { name, text };
+  }
+
   /* ---------- signature check ---------- */
   let publicKey = null;
   if (cfg.PUBLIC_KEY) {
@@ -247,7 +266,7 @@ module.exports = function createBot(ctx) {
       appId = String(me.body.id);
     }
     const r = await rest("PUT", "/applications/" + appId + "/guilds/" + cfg.GUILD_ID + "/commands", commands);
-    if (r.ok) console.log("Discord bot: " + commands.length + " slash commands registered.");
+    if (r.ok) { console.log("Discord bot: " + commands.length + " slash commands registered."); botLog({ color: 0x22c55e, title: "Bot started", description: commands.length + " slash commands registered." }); }
     else console.error("Discord bot: could not register commands (" + errText(r) + "). Check DISCORD_BOT_TOKEN and that the bot is in your server.");
   }
 
@@ -464,6 +483,10 @@ module.exports = function createBot(ctx) {
     }
     if (i.type !== 2 || !i.data) return send(say("Unsupported action."));
     try {
+      const o = describeOptions(i);
+      botLog({ title: "Command used", description: "`" + o.name + "`" + (o.text ? "\n" + o.text : ""), fields: [{ name: "User", value: who(userOf(i)), inline: true }, { name: "Channel", value: i.channel_id ? "<#" + i.channel_id + ">" : "DM", inline: true }] });
+    } catch (e) {}
+    try {
       switch (i.data.name) {
         case "help": return send(say(helpText()));
         case "remind": return send(cmdRemind(i));
@@ -513,6 +536,7 @@ module.exports = function createBot(ctx) {
   const portalButton = () => (/^https?:\/\//.test(cfg.PUBLIC_URL || "") ? [{ type: 1, components: [{ type: 2, style: 5, label: "Open the portal", emoji: { name: "🔗" }, url: cfg.PUBLIC_URL }] }] : []);
 
   async function notifyTodoCreated(t) {
+    if (enabled) botLog({ title: "Task created", description: String(t.text || "").slice(0, 500), footer: { text: "Added on the portal" } });
     if (!enabled || !cfg.TODO_CHANNEL) return;
     const r = await postMessage(cfg.TODO_CHANNEL, {
       content: coordMentions(),
@@ -523,6 +547,7 @@ module.exports = function createBot(ctx) {
     if (r.ok) { t.remindedAt = Date.now(); ctx.save(); }
   }
   async function notifyTodoDone(t) {
+    if (enabled) botLog({ color: 0x22c55e, title: "Task done", description: String(t.text || "").slice(0, 500), footer: { text: "Marked done by " + (t.doneBy || "a coordinator") } });
     if (!enabled || !cfg.TODO_CHANNEL) return;
     await postMessage(cfg.TODO_CHANNEL, {
       allowed_mentions: { parse: [] },
@@ -538,6 +563,11 @@ module.exports = function createBot(ctx) {
 
   async function notifyPunishment(p) {
     if (!enabled) return;
+    botLog({ color: TYPE_COLORS[p.type] || 0xef4444, title: "Punishment issued", fields: [
+      { name: "Member", value: digits(p.discordId) ? "<@" + digits(p.discordId) + ">" : String(p.discordId), inline: true },
+      { name: "Issued by", value: /^\d{17,20}$/.test(String(p.byId || "")) ? "<@" + p.byId + ">" : (p.by || "Unknown"), inline: true },
+      { name: "Type", value: p.type, inline: true }, { name: "Active for", value: durationText(p), inline: true },
+      { name: "Reason", value: quote(p.reason) }], footer: { text: "Case " + String(p.id || "").slice(0, 6) } });
     const id = digits(p.discordId);
     const by = /^\d{17,20}$/.test(String(p.byId || "")) ? "<@" + p.byId + ">" : (p.by || "A gang coordinator");
     const color = TYPE_COLORS[p.type] || 0xef4444;
@@ -591,13 +621,14 @@ module.exports = function createBot(ctx) {
     }
   }
 
-  async function notifyPunishmentDenied(p, who) {
+  async function notifyPunishmentDenied(p, deniedBy) {
     if (!enabled) return;
+    botLog({ title: "Punishment denied", fields: [{ name: "Member", value: digits(p.discordId) ? "<@" + digits(p.discordId) + ">" : String(p.discordId), inline: true }, { name: "Type", value: p.type, inline: true }, { name: "Denied by", value: deniedBy || "Management", inline: true }], footer: { text: "Case " + String(p.id || "").slice(0, 6) } });
     const id = digits(p.discordId);
     const embed = {
       color: 0x6b7280, title: "Punishment denied",
       description: "The **" + p.type + "** for " + (id ? "<@" + id + ">" : p.discordId) + " was denied and no longer counts.",
-      fields: [{ name: "Denied by", value: who || "Management", inline: true }, { name: "Reason it was issued", value: quote(p.reason) }],
+      fields: [{ name: "Denied by", value: deniedBy || "Management", inline: true }, { name: "Reason it was issued", value: quote(p.reason) }],
       footer: { text: "PSRP | Gang Portal  •  Case " + String(p.id || "").slice(0, 6) }, timestamp: new Date().toISOString()
     };
     if (cfg.PUNISH_CHANNEL) await postMessage(cfg.PUNISH_CHANNEL, { embeds: [embed], allowed_mentions: { parse: [] } });
@@ -920,6 +951,7 @@ module.exports = function createBot(ctx) {
           { type: 2, style: 4, label: "Close", emoji: { name: "🔒" }, custom_id: "tk:close" }
         ] }]
       });
+      botLog({ title: "Ticket opened", fields: [{ name: "Member", value: who(u), inline: true }, { name: "Type", value: TICKET_KINDS[kind].label, inline: true }, { name: "Ticket", value: "<#" + c.body.id + ">", inline: true }] });
       return say("Your ticket is ready: <#" + c.body.id + ">");
     }
     const t = ticketOf(i.channel_id);
@@ -933,11 +965,13 @@ module.exports = function createBot(ctx) {
       if (i.message && i.message.id) {
         rest("PATCH", "/channels/" + t.channelId + "/messages/" + i.message.id, { components: [{ type: 1, components: [{ type: 2, style: 4, label: "Close", emoji: { name: "🔒" }, custom_id: "tk:close" }] }] }).catch(() => {});
       }
+      botLog({ title: "Ticket claimed", fields: [{ name: "Claimed by", value: who(u), inline: true }, { name: "Opened by", value: "<@" + t.userId + ">", inline: true }, { name: "Type", value: (TICKET_KINDS[kindOf(t.kind)]).label, inline: true }] });
       return sayPublic("<@" + u.id + "> claimed this ticket and will help you.", { allowed_mentions: { users: [u.id] } });
     }
     if (act === "close") {
       if (!(isKindStaff(i, t.kind) || u.id === t.userId)) return say("Only the ticket owner or the team handling it can close this.");
       t.closed = true; t.closedBy = u.id; t.closedAt = Date.now(); ctx.save();
+      botLog({ title: "Ticket closed", fields: [{ name: "Closed by", value: who(u), inline: true }, { name: "Opened by", value: "<@" + t.userId + ">", inline: true }, { name: "Type", value: (TICKET_KINDS[kindOf(t.kind)]).label, inline: true }, { name: "Claimed by", value: t.claimedBy ? "<@" + t.claimedBy + ">" : "Nobody", inline: true }] });
       closeTicket(t).catch((e) => console.error("close ticket:", e.message));
       return sayPublic("🔒 Closing this ticket in a few seconds. The transcript is being saved" + (transcriptChannel(t.kind) ? "" : " (no transcript channel is set yet, an admin can use `/transcriptticket`)") + ".");
     }
