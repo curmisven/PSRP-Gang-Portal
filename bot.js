@@ -535,24 +535,79 @@ module.exports = function createBot(ctx) {
   // a button under task messages that opens the portal
   const portalButton = () => (/^https?:\/\//.test(cfg.PUBLIC_URL || "") ? [{ type: 1, components: [{ type: 2, style: 5, label: "Open the portal", emoji: { name: "🔗" }, url: cfg.PUBLIC_URL }] }] : []);
 
+  const openTodos = () => db().todos.filter((t) => !t.done).sort((a, c) => (a.at || 0) - (c.at || 0));
+  const taskLine = (t, n) => "**" + n + ".** ⬜ " + String(t.text || "").slice(0, 300) + "\n-# Added" + (t.by ? " by " + t.by : "") + " " + ts(t.at || Date.now(), "R");
+
+  // builds numbered lines, stopping before the embed gets too long
+  function listLines(tasks, max) {
+    let out = "", shown = 0;
+    for (const t of tasks) {
+      const line = taskLine(t, shown + 1) + "\n\n";
+      if ((out + line).length > max) break;
+      out += line; shown++;
+    }
+    if (shown < tasks.length) out += "+" + (tasks.length - shown) + " more on the portal.\n";
+    return out.trim();
+  }
+
+  // one live list of every task, kept up to date by editing the same message
+  let todoBusy = false, todoAgain = false;
+  async function refreshTodoList() {
+    if (!enabled || !cfg.TODO_CHANNEL) return;
+    if (todoBusy) { todoAgain = true; return; }
+    todoBusy = true;
+    try {
+      do {
+        todoAgain = false;
+        const d = db();
+        const open = openTodos();
+        const done = d.todos.filter((t) => t.done).sort((a, c) => (c.doneAt || 0) - (a.doneAt || 0)).slice(0, 5);
+        let desc = open.length ? "### ⬜ To do (" + open.length + ")\n" + listLines(open, 2800) : "### 🎉 All done\nThere is nothing left to do.";
+        if (done.length) {
+          desc += "\n\n### ✅ Done recently\n" + done.map((t) => "~~" + String(t.text || "").slice(0, 120) + "~~\n-# Done by " + (t.doneBy || "a coordinator") + (t.doneAt ? " " + ts(t.doneAt, "R") : "")).join("\n\n");
+        }
+        const payload = {
+          embeds: [{ color: open.length ? 0xf59e0b : 0x22c55e, title: "📋 To-Do List", description: desc.slice(0, 4000), footer: { text: "Tick tasks off on the portal's To Do List" }, timestamp: new Date().toISOString() }],
+          components: portalButton(), allowed_mentions: { parse: [] }
+        };
+        const s = settings();
+        let ok = false;
+        if (s.todoListMessageId && s.todoListChannel === cfg.TODO_CHANNEL) {
+          const r = await rest("PATCH", "/channels/" + cfg.TODO_CHANNEL + "/messages/" + s.todoListMessageId, payload);
+          ok = r.ok;
+        }
+        if (!ok) {
+          const r = await postMessage(cfg.TODO_CHANNEL, payload);
+          if (r.ok && r.body && r.body.id) { s.todoListMessageId = r.body.id; s.todoListChannel = cfg.TODO_CHANNEL; ctx.save(); }
+        }
+      } while (todoAgain);
+    } finally { todoBusy = false; }
+  }
+
   async function notifyTodoCreated(t) {
     if (enabled) botLog({ title: "Task created", description: String(t.text || "").slice(0, 500), footer: { text: "Added on the portal" } });
     if (!enabled || !cfg.TODO_CHANNEL) return;
     const r = await postMessage(cfg.TODO_CHANNEL, {
       content: coordMentions(),
       allowed_mentions: { roles: cfg.ROLE_COORDINATOR },
-      embeds: [{ color: COLOR, title: "New task", description: t.text + "\n\n[Open the portal](" + cfg.PUBLIC_URL + ")", footer: { text: "When it's done, tick it off on the portal's To Do List." } }],
+      embeds: [{ color: COLOR, title: "📝 New task", description: "## " + String(t.text || "").slice(0, 300),
+        fields: [{ name: "Added by", value: t.by || "The portal owner", inline: true }, { name: "Open tasks", value: String(openTodos().length), inline: true }],
+        footer: { text: "Tick it off on the portal's To Do List when it's done." }, timestamp: new Date().toISOString() }],
       components: portalButton()
     });
     if (r.ok) { t.remindedAt = Date.now(); ctx.save(); }
+    await refreshTodoList();
   }
   async function notifyTodoDone(t) {
     if (enabled) botLog({ color: 0x22c55e, title: "Task done", description: String(t.text || "").slice(0, 500), footer: { text: "Marked done by " + (t.doneBy || "a coordinator") } });
     if (!enabled || !cfg.TODO_CHANNEL) return;
     await postMessage(cfg.TODO_CHANNEL, {
       allowed_mentions: { parse: [] },
-      embeds: [{ color: 0x22c55e, title: "Task done", description: t.text, footer: { text: "Marked done by " + (t.doneBy || "a coordinator") } }]
+      embeds: [{ color: 0x22c55e, title: "✅ Task done", description: "## ~~" + String(t.text || "").slice(0, 300) + "~~",
+        fields: [{ name: "Done by", value: t.doneBy || "A coordinator", inline: true }, { name: "Tasks left", value: String(openTodos().length), inline: true }],
+        timestamp: new Date().toISOString() }]
     });
+    await refreshTodoList();
   }
 
   const DAY_LABELS = { 7: "1 week", 14: "2 weeks", 21: "3 weeks", 30: "1 month", 60: "2 months", 90: "3 months" };
@@ -1124,19 +1179,18 @@ module.exports = function createBot(ctx) {
 
       if (cfg.TODO_CHANNEL) {
         const every = cfg.TODO_REMIND_HOURS * 3600 * 1000;
-        let changed = false;
-        for (const t of d.todos) {
-          if (t.done) continue;
-          if (now - (t.remindedAt || t.at || 0) < every) continue;
+        const open = openTodos();
+        // when any task is due for a nudge, send ONE reminder that lists every open task
+        if (open.some((t) => now - (t.remindedAt || t.at || 0) >= every)) {
           const r = await postMessage(cfg.TODO_CHANNEL, {
             content: coordMentions(),
             allowed_mentions: { roles: cfg.ROLE_COORDINATOR },
-            embeds: [{ color: 0xf59e0b, title: "Reminder: task still open", description: t.text + "\n\n[Open the portal](" + cfg.PUBLIC_URL + ")", footer: { text: "Tick it off on the portal's To Do List once it's done." } }],
+            embeds: [{ color: 0xf59e0b, title: "⏰ Tasks still open (" + open.length + ")", description: listLines(open, 3500),
+              footer: { text: "Tick them off on the portal's To Do List once they're done." }, timestamp: new Date().toISOString() }],
             components: portalButton()
           });
-          if (r.ok) { t.remindedAt = now; changed = true; }
+          if (r.ok) { open.forEach((t) => { t.remindedAt = now; }); ctx.save(); }
         }
-        if (changed) ctx.save();
       }
 
       let stickyChanged = false;
@@ -1235,9 +1289,10 @@ module.exports = function createBot(ctx) {
       return;
     }
     registerCommands();
+    refreshTodoList().catch((e) => console.error("todo list:", e.message));
     connectGateway();
     setInterval(tick, cfg.TICK_MS || 15000).unref();
   }
 
-  return { enabled, handleInteraction, notifyTodoCreated, notifyTodoDone, notifyPunishment, notifyPunishmentDenied, start, tick };
+  return { enabled, handleInteraction, notifyTodoCreated, notifyTodoDone, refreshTodoList, notifyPunishment, notifyPunishmentDenied, start, tick };
 };
