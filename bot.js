@@ -631,8 +631,8 @@ module.exports = function createBot(ctx) {
     }
     return {
       color: COLOR,
-      title: "📅 " + e.name,
-      description: e.details,
+      title: "📅 Gang Event",
+      description: "# " + e.name + "\n\n" + e.details,   // a # heading renders big inside the embed
       fields: [
         { name: "Date", value: e.dateText, inline: true },
         { name: "Starts", value: ts(e.startsAt, "F") + "\n" + ts(e.startsAt, "R"), inline: true },
