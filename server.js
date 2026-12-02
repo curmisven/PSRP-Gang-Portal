@@ -32,7 +32,15 @@ const BOT_LOG = process.env.BOT_LOG_CHANNEL_ID || "1577358511799803994";        
 const EVENT_CHANNEL = process.env.EVENT_CHANNEL_ID || "1577756181638815925";      // where /host event announcements go
 const EVENT_LOG = process.env.EVENT_LOG_CHANNEL_ID || "1577082685036298270";        // where every /host event is logged
 const EVENT_VC = process.env.EVENT_VC_ID || "1573954279121887315";                  // voice channel for the 5 minute reminder
-const EVENT_ROLES = ids(process.env.EVENT_HOST_ROLE_IDS);                           // extra roles that may host (coordinators always can)
+const WAR_CHANNEL = process.env.WAR_CHANNEL_ID || "1577767340421021847";            // /host war announcements
+const WAR_LOG = process.env.WAR_LOG_CHANNEL_ID || "1577360289609814046";             // log of everything war related
+const WAR_VC = process.env.WAR_VC_ID || "1577367927785521182";                       // teams join this 5 minutes before
+const WAR_RESULT = process.env.WAR_RESULT_CHANNEL_ID || "1577367726102548531";       // /score results
+const WAR_BOARD = process.env.WAR_BOARD_CHANNEL_ID || "1577367645018259586";         // live leaderboard
+const WAR_REQUEST_CHANNEL = process.env.WAR_REQUEST_CHANNEL_ID || "1577768477014626427";   // /request war
+const WAR_TODO_CHANNEL = process.env.WAR_TODO_CHANNEL_ID || "1577768925842907206";   // accepted wars waiting to be scheduled
+const WAR_REQUEST_ROLES = ids(process.env.WAR_REQUEST_ROLE_IDS || "1573954277704208518,1573954277704208516");   // who may /request war
+const EVENT_HOST = process.env.EVENT_HOST_ID || "1577076462282866688";            // /host only works for this role (or inside this channel)
 const TICKET_ROLES = ids(process.env.TICKET_STAFF_ROLE_IDS);    // extra roles that can see tickets (coordinators always can)           // optional category for new gang voice channels
 const DM_CHANNEL = process.env.DM_CHANNEL_ID || "1577348312300912640";   // where messages sent to the bot in DMs are copied
 const TODO_REMIND_HOURS = Number(process.env.TODO_REMIND_HOURS) || 24;
@@ -264,7 +272,7 @@ const bot = require("./bot")({
   readImage: (id) => { try { return fs.readFileSync(path.join(DATA_DIR, "img", String(id).replace(/[^a-z0-9-]/gi, "") + ".jpg")); } catch (e) { return null; } },
   config: {
     API: DISCORD_API, TOKEN: BOT_TOKEN, PUBLIC_KEY: BOT_PUBLIC_KEY, CLIENT_ID: process.env.DISCORD_BOT_CLIENT_ID || CLIENT_ID, GUILD_ID, PUBLIC_URL,
-    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TICKET_CATEGORY, TICKET_LOG, TICKET_ROLES, BOT_LOG, EVENT_CHANNEL, EVENT_LOG, EVENT_VC, EVENT_ROLES, TODO_REMIND_HOURS, DM_CHANNEL,
+    ROLE_COORDINATOR, ROLE_CREATION, ADMIN_IDS, TODO_CHANNEL, PUNISH_CHANNEL, VC_CATEGORY, TICKET_CATEGORY, TICKET_LOG, TICKET_ROLES, BOT_LOG, EVENT_CHANNEL, EVENT_LOG, EVENT_VC, EVENT_HOST, WAR_CHANNEL, WAR_LOG, WAR_VC, WAR_RESULT, WAR_BOARD, WAR_REQUEST_CHANNEL, WAR_TODO_CHANNEL, WAR_REQUEST_ROLES, TODO_REMIND_HOURS, DM_CHANNEL,
     TICK_MS: Number(process.env.BOT_TICK_MS) || 15000,
     GATEWAY_URL: process.env.BOT_GATEWAY_URL || ""
   }
