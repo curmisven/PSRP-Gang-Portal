@@ -164,6 +164,18 @@ module.exports = function createBot(ctx) {
       options: [{ type: 7, name: "channel", description: "Channel to unlock (default: this one)", required: false, channel_types: [0, 5] }]
     },
     {
+      name: "host", description: "Host things for the community", type: 1, dm_permission: false,
+      options: [{
+        type: 1, name: "event", description: "Announce an event with a join button and a 5 minute reminder",
+        options: [
+          { type: 3, name: "name", description: "Event name", required: true, max_length: 100 },
+          { type: 3, name: "details", description: "What the event is. Type \\n for a new line", required: true, max_length: 1500 },
+          { type: 3, name: "date", description: "The date as you want it shown, like Saturday 5 December", required: true, max_length: 60 },
+          { type: 3, name: "timestamp", description: "Start time as a Discord timestamp like <t:1796000000:F> (make one at hammertime.cyou)", required: true, max_length: 60 }
+        ]
+      }]
+    },
+    {
       name: "createembed", description: "Post a custom embed message (staff)", type: 1, dm_permission: false,
       options: [
         { type: 3, name: "title", description: "Embed title", required: true, max_length: 256 },
@@ -247,6 +259,7 @@ module.exports = function createBot(ctx) {
       "`/remind time message` Get a reminder in your DMs, for example `/remind 2h Check the roster`",
       "`/userinfo` Show your gang, rank and hours (staff can look up anyone)",
       "`/sticky set` and `/sticky remove` Keep a message at the bottom of a channel (staff)",
+      "`/host event` Announce an event with a join button and a reminder 5 minutes before (staff)",
       "`/lockchannel` and `/unlockchannel` Stop or allow members sending messages in a channel (staff)",
       "`/createembed`, `/editembed` and `/removeembed` Post, change or delete a custom embed (staff)",
       "`/ticketpanel` Post the ticket buttons, `/ticketadd` and `/ticketremove` manage a ticket (staff)",
@@ -446,6 +459,9 @@ module.exports = function createBot(ctx) {
     if (i.type === 3 && i.data && typeof i.data.custom_id === "string" && i.data.custom_id.indexOf("tk:") === 0) {
       try { return send(await ticketButton(i)); } catch (e) { console.error("ticket button:", e.message); return send(say("Something went wrong. Try again.")); }
     }
+    if (i.type === 3 && i.data && typeof i.data.custom_id === "string" && i.data.custom_id.indexOf("ev:") === 0) {
+      try { return send(eventButton(i)); } catch (e) { console.error("event button:", e.message); return send(say("Something went wrong. Try again.")); }
+    }
     if (i.type !== 2 || !i.data) return send(say("Unsupported action."));
     try {
       switch (i.data.name) {
@@ -463,6 +479,10 @@ module.exports = function createBot(ctx) {
         case "unlockchannel":
           if (!isStaff(i)) return send(say("Only gang coordinators can lock channels."));
           send({ type: 5, data: { flags: EPHEMERAL } }); runLock(i, i.data.name === "lockchannel").catch((e) => { console.error("lock:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+        case "host":
+          if (!canHost(i)) return send(say("Only gang coordinators can host events."));
+          send({ type: 5, data: { flags: EPHEMERAL } });
+          runHostEvent(i).catch((e) => { console.error("host event:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         case "createembed":
         case "editembed":
         case "removeembed":
@@ -582,6 +602,118 @@ module.exports = function createBot(ctx) {
     };
     if (cfg.PUNISH_CHANNEL) await postMessage(cfg.PUNISH_CHANNEL, { embeds: [embed], allowed_mentions: { parse: [] } });
     if (id) await dm(id, { embeds: [embed] });
+  }
+
+  /* ---------- hosted events ---------- */
+  const canHost = (i) => isStaff(i) || hasRole(i.member, cfg.EVENT_ROLES || []);
+  const vcLink = () => "https://discord.com/channels/" + cfg.GUILD_ID + "/" + cfg.EVENT_VC;
+  const events = () => { const d = db(); d.events = Array.isArray(d.events) ? d.events : []; return d.events; };
+
+  function parseWhen(text) {
+    const t = String(text || "").trim();
+    let m = /^<t:(\d{9,13})(?::[a-zA-Z])?>$/.exec(t) || /^(\d{9,13})$/.exec(t);
+    if (!m) return 0;
+    const n = Number(m[1]);
+    return m[1].length >= 13 ? n : n * 1000;
+  }
+
+  function eventEmbed(e) {
+    const n = e.attendees.length;
+    let who = "Nobody yet. Press **Join event** if you're coming.";
+    if (n) {
+      let text = "", shown = 0;
+      for (const id of e.attendees) {
+        const part = "<@" + id + "> ";
+        if ((text + part).length > 950) break;
+        text += part; shown++;
+      }
+      who = text.trim() + (shown < n ? "\n+" + (n - shown) + " more" : "");
+    }
+    return {
+      color: COLOR,
+      title: "📅 " + e.name,
+      description: e.details,
+      fields: [
+        { name: "Date", value: e.dateText, inline: true },
+        { name: "Starts", value: ts(e.startsAt, "F") + "\n" + ts(e.startsAt, "R"), inline: true },
+        { name: "Voice channel", value: "<#" + cfg.EVENT_VC + ">", inline: true },
+        { name: "Attending (" + n + ")", value: who }
+      ],
+      footer: { text: "Hosted by " + e.hostName, icon_url: e.hostAvatar || undefined }
+    };
+  }
+  const eventButtons = (e) => [{ type: 1, components: [
+    { type: 2, style: 3, label: "Join event", emoji: { name: "✅" }, custom_id: "ev:join:" + e.id },
+    { type: 2, style: 2, label: "Leave", emoji: { name: "❌" }, custom_id: "ev:leave:" + e.id }
+  ] }];
+
+  function eventButton(i) {
+    const parts = String(i.data.custom_id).split(":");
+    const e = events().find((x) => x.id === parts[2]);
+    if (!e) return say("This event isn't available anymore.");
+    if (Date.now() > e.startsAt + 6 * 3600 * 1000) return say("This event has already finished.");
+    const id = String(userOf(i).id);
+    const at = e.attendees.indexOf(id);
+    if (parts[1] === "join" && at === -1 && e.attendees.length < 500) e.attendees.push(id);
+    if (parts[1] === "leave" && at !== -1) e.attendees.splice(at, 1);
+    ctx.save();
+    return { type: 7, data: { embeds: [eventEmbed(e)], components: eventButtons(e), allowed_mentions: { parse: [] } } };
+  }
+
+  async function runHostEvent(i) {
+    const u = userOf(i);
+    const name = String(opt(i, "name") || "").trim().slice(0, 100);
+    const details = lines(opt(i, "details")).trim().slice(0, 1500);
+    const dateText = String(opt(i, "date") || "").trim().slice(0, 60);
+    const startsAt = parseWhen(opt(i, "timestamp"));
+    if (!name || !details || !dateText) return followup(i, { content: "Fill in the event name, details and date." });
+    if (!startsAt) return followup(i, { content: "I couldn't read that timestamp. Make one at hammertime.cyou, pick the date and time, and paste the result, like `<t:1796000000:F>`." });
+    const now = Date.now();
+    if (startsAt <= now) return followup(i, { content: "That time is in the past. Check the timestamp." });
+    if (startsAt > now + 366 * 86400000) return followup(i, { content: "That's more than a year away. Check the timestamp." });
+    if (!cfg.EVENT_CHANNEL) return followup(i, { content: "No event channel is set." });
+
+    const avatar = u.avatar ? "https://cdn.discordapp.com/avatars/" + u.id + "/" + u.avatar + ".png?size=64" : "";
+    const e = { id: crypto.randomBytes(4).toString("hex"), name, details, dateText, startsAt, hostId: String(u.id), hostName: displayName(u, i.member), hostAvatar: avatar, channelId: cfg.EVENT_CHANNEL, messageId: "", attendees: [], reminded: false, createdAt: now };
+    // starting in under 5 minutes: the "5 minutes before" reminder would be pointless
+    if (startsAt - now <= 5 * 60000) e.reminded = true;
+    const r = await postMessage(cfg.EVENT_CHANNEL, { content: "@here", allowed_mentions: { parse: ["everyone"] }, embeds: [eventEmbed(e)], components: eventButtons(e) });
+    if (!r.ok || !r.body || !r.body.id) return followup(i, { content: "I couldn't post in <#" + cfg.EVENT_CHANNEL + ">: " + errText(r) + ". I need View Channel, Send Messages, Embed Links and Mention Everyone there." });
+    e.messageId = r.body.id;
+    events().push(e);
+    d_pruneEvents();
+    ctx.save();
+
+    if (cfg.EVENT_LOG) {
+      await postMessage(cfg.EVENT_LOG, { allowed_mentions: { parse: [] }, embeds: [{
+        color: 0x6b7280, title: "Event hosted",
+        fields: [
+          { name: "Host", value: "<@" + u.id + ">", inline: true },
+          { name: "Event", value: name, inline: true },
+          { name: "Starts", value: ts(startsAt, "F") + " (" + ts(startsAt, "R") + ")", inline: true },
+          { name: "Details", value: details.slice(0, 1000) },
+          { name: "Message", value: "https://discord.com/channels/" + cfg.GUILD_ID + "/" + cfg.EVENT_CHANNEL + "/" + e.messageId }
+        ],
+        footer: { text: "/host event" }, timestamp: new Date().toISOString() }] });
+    }
+    await followup(i, { content: "Event posted in <#" + cfg.EVENT_CHANNEL + ">." + (e.reminded ? " It starts in under 5 minutes, so there won't be a separate reminder." : " I'll remind everyone " + ts(startsAt - 5 * 60000, "R") + " and DM you.") });
+  }
+  function d_pruneEvents() {
+    const cut = Date.now() - 7 * 86400000;
+    const d = db(); d.events = events().filter((x) => x.startsAt > cut);
+  }
+
+  async function sendEventReminder(e) {
+    const r = await postMessage(e.channelId || cfg.EVENT_CHANNEL, {
+      content: "@here **" + e.name + "** starts in 5 minutes!\n\nJoin this VC: " + vcLink(),
+      allowed_mentions: { parse: ["everyone"] },
+      message_reference: e.messageId ? { message_id: e.messageId, fail_if_not_exists: false } : undefined,
+      components: [{ type: 1, components: [{ type: 2, style: 5, label: "Join the VC", emoji: { name: "🔊" }, url: vcLink() }] }]
+    });
+    if (!r.ok) console.error("event reminder:", errText(r));
+    await dm(e.hostId, { embeds: [{ color: 0xf59e0b, title: "Your event is about to start",
+      description: "**" + e.name + "** starts in 5 minutes (" + ts(e.startsAt, "R") + ").\n\n" + e.attendees.length + " " + (e.attendees.length === 1 ? "person has" : "people have") + " pressed Join so far.\nVoice channel: " + vcLink(),
+      footer: { text: "PSRP | Gang Portal" } }] });
   }
 
   /* ---------- custom embeds ---------- */
@@ -941,6 +1073,19 @@ module.exports = function createBot(ctx) {
           const ok = await dm(r.userId, msg);
           if (!ok && r.channelId) await postMessage(r.channelId, { content: "<@" + r.userId + "> ⏰ **Reminder:** " + r.text, allowed_mentions: { users: [r.userId] } });
         }
+      }
+
+      // events: one @here and a DM to the host 5 minutes before the start
+      {
+        let evChanged = false;
+        for (const e of events()) {
+          if (e.reminded || e.startsAt - 5 * 60000 > now) continue;
+          e.reminded = true; evChanged = true;
+          if (e.startsAt > now - 60000) await sendEventReminder(e).catch((err) => console.error("event reminder:", err.message));
+        }
+        const before = events().length;
+        d_pruneEvents();
+        if (evChanged || events().length !== before) ctx.save();
       }
 
       if (cfg.TODO_CHANNEL) {
