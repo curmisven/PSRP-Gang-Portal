@@ -361,7 +361,7 @@ async function handleApi(req, res, url, s) {
       const text = str(b.text, 300);
       if (!text) return fail(res, 400, "Enter the task.");
       if (db.todos.length >= 200) return fail(res, 400, "Too many tasks.");
-      const todo = { id: uid(), text, done: false, doneBy: "", doneAt: 0, at: Date.now(), remindedAt: 0 };
+      const todo = { id: uid(), text, by: s.name, done: false, doneBy: "", doneAt: 0, at: Date.now(), remindedAt: 0 };
       db.todos.push(todo);
       save();
       bot.notifyTodoCreated(todo).catch(() => {});
@@ -381,12 +381,14 @@ async function handleApi(req, res, url, s) {
         if (!done) t.remindedAt = Date.now();
         save();
         if (done) bot.notifyTodoDone(t).catch(() => {});
+        else bot.refreshTodoList().catch(() => {});
         return sendJson(res, 200, { todos: db.todos });
       }
       if (!m[2] && method === "DELETE") {
         if (!isAdmin(s)) return fail(res, 403, "Only the portal owner can delete tasks.");
         db.todos = db.todos.filter((x) => x.id !== m[1]);
         save();
+        bot.refreshTodoList().catch(() => {});
         return sendJson(res, 200, { todos: db.todos });
       }
     }
