@@ -192,7 +192,51 @@ module.exports = function createBot(ctx) {
           { type: 3, name: "date", description: "The date as you want it shown, like Saturday 5 December", required: true, max_length: 60 },
           { type: 3, name: "timestamp", description: "Start time as a Discord timestamp like <t:1796000000:F> (make one at hammertime.cyou)", required: true, max_length: 60 }
         ]
+      }, {
+        type: 1, name: "war", description: "Announce a gang war between two teams",
+        options: [
+          { type: 8, name: "team1", description: "Ping the role for Team 1", required: true },
+          { type: 8, name: "team2", description: "Ping the role for Team 2", required: true },
+          { type: 3, name: "map", description: "Type the postal", required: true, max_length: 40 },
+          { type: 3, name: "timestamp", description: "Start time as a Discord timestamp like <t:1796000000:F> (make one at hammertime.cyou)", required: true, max_length: 60 },
+          { type: 3, name: "clipping", description: "Which clipping method the teams must use", required: true, choices: [{ name: "Nvidia", value: "nvidia" }, { name: "AMD", value: "amd" }, { name: "Medal", value: "medal" }] }
+        ]
       }]
+    },
+    {
+      name: "score", description: "Post the result of a war and add the win to the leaderboard", type: 1, dm_permission: false,
+      options: [
+        { type: 4, name: "team1score", description: "Team 1's score", required: true, min_value: 0, max_value: 999 },
+        { type: 4, name: "team2score", description: "Team 2's score", required: true, min_value: 0, max_value: 999 },
+        { type: 3, name: "winner", description: "Which team won", required: true, choices: [{ name: "Team 1", value: "team1" }, { name: "Team 2", value: "team2" }] },
+        { type: 4, name: "war", description: "War number (default: the latest war without a score)", required: false, min_value: 1 }
+      ]
+    },
+    {
+      name: "remove", description: "Remove things", type: 1, dm_permission: false,
+      options: [{
+        type: 1, name: "score", description: "Remove a war's result and take the win off the leaderboard",
+        options: [{ type: 4, name: "war", description: "The war number, shown at the bottom of the war and result messages", required: true, min_value: 1 }]
+      }]
+    },
+    {
+      name: "request", description: "Make requests", type: 1, dm_permission: false,
+      options: [{
+        type: 1, name: "war", description: "Ask another gang for a war",
+        options: [
+          { type: 8, name: "yourgang", description: "Mention your gang", required: true },
+          { type: 8, name: "theirgang", description: "Mention the gang you want to war", required: true },
+          { type: 3, name: "when", description: "When, for example 02/12/26", required: true, max_length: 40 }
+        ]
+      }]
+    },
+    {
+      name: "roster", description: "Set the roster for Team 1 or Team 2 before /host war", type: 1, dm_permission: false,
+      options: [
+        { type: 3, name: "team", description: "Which team this roster is for", required: true, choices: [{ name: "Team 1", value: "team1" }, { name: "Team 2", value: "team2" }] },
+        { type: 3, name: "size", description: "How many players per team", required: true, choices: [{ name: "3v3", value: "3v3" }, { name: "4v4", value: "4v4" }, { name: "5v5", value: "5v5" }] },
+        { type: 3, name: "members", description: "Discord IDs of everyone attending for this team, separated by spaces", required: true, max_length: 600 }
+      ]
     },
     {
       name: "createembed", description: "Post a custom embed message (staff)", type: 1, dm_permission: false,
@@ -278,7 +322,10 @@ module.exports = function createBot(ctx) {
       "`/remind time message` Get a reminder in your DMs, for example `/remind 2h Check the roster`",
       "`/userinfo` Show your gang, rank and hours (staff can look up anyone)",
       "`/sticky set` and `/sticky remove` Keep a message at the bottom of a channel (staff)",
-      "`/host event` Announce an event with a join button and a reminder 5 minutes before (staff)",
+      "`/host event` Announce an event with a join button and a reminder 5 minutes before (hosts)",
+      "`/roster` then `/host war` Set Team 1 and Team 2 rosters, then announce the war (hosts)",
+      "`/score` and `/remove score` Post a war result and update the leaderboard, or take a result off (hosts)",
+      "`/request war` Ask another gang for a war, they can accept or decline",
       "`/lockchannel` and `/unlockchannel` Stop or allow members sending messages in a channel (staff)",
       "`/createembed`, `/editembed` and `/removeembed` Post, change or delete a custom embed (staff)",
       "`/ticketpanel` Post the ticket buttons, `/ticketadd` and `/ticketremove` manage a ticket (staff)",
@@ -478,6 +525,9 @@ module.exports = function createBot(ctx) {
     if (i.type === 3 && i.data && typeof i.data.custom_id === "string" && i.data.custom_id.indexOf("tk:") === 0) {
       try { return send(await ticketButton(i)); } catch (e) { console.error("ticket button:", e.message); return send(say("Something went wrong. Try again.")); }
     }
+    if (i.type === 3 && i.data && typeof i.data.custom_id === "string" && i.data.custom_id.indexOf("wr:") === 0) {
+      try { return send(await warRequestButton(i)); } catch (e) { console.error("war request button:", e.message); return send(say("Something went wrong. Try again.")); }
+    }
     if (i.type === 3 && i.data && typeof i.data.custom_id === "string" && i.data.custom_id.indexOf("ev:") === 0) {
       try { return send(eventButton(i)); } catch (e) { console.error("event button:", e.message); return send(say("Something went wrong. Try again.")); }
     }
@@ -502,10 +552,29 @@ module.exports = function createBot(ctx) {
         case "unlockchannel":
           if (!isStaff(i)) return send(say("Only gang coordinators can lock channels."));
           send({ type: 5, data: { flags: EPHEMERAL } }); runLock(i, i.data.name === "lockchannel").catch((e) => { console.error("lock:", e.message); followup(i, { content: "Something went wrong." }); }); return;
-        case "host":
-          if (!canHost(i)) return send(say("Only gang coordinators can host events."));
+        case "host": {
+          const gate = await canHost(i);
+          if (!gate.ok) return send(say(gate.msg));
           send({ type: 5, data: { flags: EPHEMERAL } });
-          runHostEvent(i).catch((e) => { console.error("host event:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+          (sub(i) === "war" ? runHostWar(i) : runHostEvent(i)).catch((e) => { console.error("host:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+        }
+        case "score":
+        case "remove": {
+          const gate = isStaff(i) ? { ok: true } : await canHost(i);
+          if (!gate.ok) return send(say("Only hosts and gang coordinators can do that."));
+          send({ type: 5, data: { flags: EPHEMERAL } });
+          (i.data.name === "score" ? runScore(i) : runRemoveScore(i)).catch((e) => { console.error("war score:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+        }
+        case "request": {
+          if (!(isAdmin(i) || hasRole(i.member, cfg.WAR_REQUEST_ROLES || []))) return send(say("You don't have permission to request wars."));
+          send({ type: 5, data: { flags: EPHEMERAL } });
+          runRequestWar(i).catch((e) => { console.error("request war:", e.message); followup(i, { content: "Something went wrong." }); }); return;
+        }
+        case "roster": {
+          const gate = isStaff(i) ? { ok: true } : await canHost(i);
+          if (!gate.ok) return send(say("Only hosts and gang coordinators can set a roster."));
+          return send(cmdRoster(i));
+        }
         case "createembed":
         case "editembed":
         case "removeembed":
@@ -691,7 +760,25 @@ module.exports = function createBot(ctx) {
   }
 
   /* ---------- hosted events ---------- */
-  const canHost = (i) => isStaff(i) || hasRole(i.member, cfg.EVENT_ROLES || []);
+  // /host is limited to one ID. It works whether that ID is a role (only people with the role can host)
+  // or a channel (the command only works inside that channel). The portal admin can always host.
+  let hostGate = { at: 0, kind: "" };
+  async function canHost(i) {
+    if (isAdmin(i)) return { ok: true };
+    const id = cfg.EVENT_HOST;
+    if (!id) return { ok: false, msg: "Hosting isn't set up yet." };
+    if (!hostGate.kind || Date.now() - hostGate.at > 10 * 60000) {
+      let kind = "role";
+      const roles = await rest("GET", "/guilds/" + cfg.GUILD_ID + "/roles");
+      if (roles.ok && Array.isArray(roles.body) && !roles.body.some((r) => String(r.id) === id)) {
+        const ch = await rest("GET", "/channels/" + id);
+        if (ch.ok) kind = "channel";
+      }
+      hostGate = { at: Date.now(), kind };
+    }
+    if (hostGate.kind === "channel") return String(i.channel_id) === id ? { ok: true } : { ok: false, msg: "You can only use this in <#" + id + ">." };
+    return hasRole(i.member, [id]) ? { ok: true } : { ok: false, msg: "Only <@&" + id + "> members can host." };
+  }
   const vcLink = () => "https://discord.com/channels/" + cfg.GUILD_ID + "/" + cfg.EVENT_VC;
   const events = () => { const d = db(); d.events = Array.isArray(d.events) ? d.events : []; return d.events; };
 
@@ -763,7 +850,7 @@ module.exports = function createBot(ctx) {
     const e = { id: crypto.randomBytes(4).toString("hex"), name, details, dateText, startsAt, hostId: String(u.id), hostName: displayName(u, i.member), hostAvatar: avatar, channelId: cfg.EVENT_CHANNEL, messageId: "", attendees: [], reminded: false, createdAt: now };
     // starting in under 5 minutes: the "5 minutes before" reminder would be pointless
     if (startsAt - now <= 5 * 60000) e.reminded = true;
-    const r = await postMessage(cfg.EVENT_CHANNEL, { content: "@here", allowed_mentions: { parse: ["everyone"] }, embeds: [eventEmbed(e)], components: eventButtons(e) });
+    const r = await postMessage(cfg.EVENT_CHANNEL, { allowed_mentions: { parse: [] }, embeds: [eventEmbed(e)], components: eventButtons(e) });
     if (!r.ok || !r.body || !r.body.id) return followup(i, { content: "I couldn't post in <#" + cfg.EVENT_CHANNEL + ">: " + errText(r) + ". I need View Channel, Send Messages, Embed Links and Mention Everyone there." });
     e.messageId = r.body.id;
     events().push(e);
@@ -791,8 +878,8 @@ module.exports = function createBot(ctx) {
 
   async function sendEventReminder(e) {
     const r = await postMessage(e.channelId || cfg.EVENT_CHANNEL, {
-      content: "@here **" + e.name + "** starts in 5 minutes!\n\nJoin this VC: " + vcLink(),
-      allowed_mentions: { parse: ["everyone"] },
+      content: "**" + e.name + "** starts in 5 minutes!\n\nJoin this VC: " + vcLink() + (e.attendees.length ? "\n\n" + e.attendees.slice(0, 60).map((id) => "<@" + id + ">").join(" ") : ""),
+      allowed_mentions: { parse: [], users: e.attendees.slice(0, 60) },
       message_reference: e.messageId ? { message_id: e.messageId, fail_if_not_exists: false } : undefined,
       components: [{ type: 1, components: [{ type: 2, style: 5, label: "Join the VC", emoji: { name: "🔊" }, url: vcLink() }] }]
     });
@@ -800,6 +887,262 @@ module.exports = function createBot(ctx) {
     await dm(e.hostId, { embeds: [{ color: 0xf59e0b, title: "Your event is about to start",
       description: "**" + e.name + "** starts in 5 minutes (" + ts(e.startsAt, "R") + ").\n\n" + e.attendees.length + " " + (e.attendees.length === 1 ? "person has" : "people have") + " pressed Join so far.\nVoice channel: " + vcLink(),
       footer: { text: "PSRP | Gang Portal" } }] });
+  }
+
+  /* ---------- gang wars ---------- */
+  const WAR_SIZES = { "3v3": 3, "4v4": 4, "5v5": 5 };
+  const WAR_TEAMS = { team1: "Team 1", team2: "Team 2" };
+  const CLIPPING = { nvidia: "Nvidia", amd: "AMD", medal: "Medal" };
+  const rosters = () => { const s = settings(); s.rosters = s.rosters && typeof s.rosters === "object" ? s.rosters : {}; return s.rosters; };
+  const rosterLines = (r) => r.ids.map((id, n) => (n + 1) + ". <@" + id + ">").join("\n");
+
+  function cmdRoster(i) {
+    const team = String(opt(i, "team") || ""), size = String(opt(i, "size") || "");
+    if (!WAR_TEAMS[team] || !WAR_SIZES[size]) return say("Pick a team and a size.");
+    const raw = String(opt(i, "members") || "");
+    const ids = (raw.match(/\d{17,20}/g) || []).filter((v, n, arr) => arr.indexOf(v) === n);
+    const leftover = raw.replace(/<@!?\d{17,20}>/g, " ").replace(/\d{17,20}/g, " ").replace(/[\s,;]+/g, "");
+    if (!ids.length) return say("Type the Discord IDs of everyone attending, separated by spaces. To copy an ID, turn on Developer Mode, then right click the member and choose Copy User ID.");
+    if (leftover) return say("I couldn't read part of that: `" + leftover.slice(0, 40) + "`. Use only Discord IDs, which are 17 to 20 digits each.");
+    const max = WAR_SIZES[size];
+    if (ids.length > max) return say("That's " + ids.length + " people but a " + size + " only has " + max + " spots.");
+    rosters()[team] = { size, ids, by: String(userOf(i).id), at: Date.now() };
+    ctx.save();
+    const other = rosters()[team === "team1" ? "team2" : "team1"];
+    return say("**" + WAR_TEAMS[team] + "** roster saved for **" + size + "** (" + ids.length + "/" + max + "):\n" + rosterLines(rosters()[team]) +
+      "\n\n" + (other ? "Both teams are set. Use `/host war` to announce it." : "Next set **" + WAR_TEAMS[team === "team1" ? "team2" : "team1"] + "** with `/roster`, then use `/host war`."));
+  }
+
+  function warEmbed(w) {
+    const teamField = (n, role, r) => ({ name: "Team " + n + " (" + r.ids.length + "/" + WAR_SIZES[w.size] + ")", value: "<@&" + role + ">\n" + rosterLines(r), inline: true });
+    return {
+      color: 0xef4444,
+      title: "⚔️ Gang War",
+      description: "# <@&" + w.team1 + "> vs <@&" + w.team2 + ">",
+      fields: [
+        { name: "Format", value: w.size, inline: true },
+        { name: "Map", value: w.map, inline: true },
+        { name: "Clipping", value: CLIPPING[w.clipping] || w.clipping, inline: true },
+        { name: "Starts", value: ts(w.startsAt, "F") + "\n" + ts(w.startsAt, "R") },
+        teamField(1, w.team1, w.roster1),
+        teamField(2, w.team2, w.roster2)
+      ],
+      footer: { text: "Hosted by " + w.hostName + "  •  War #" + w.n, icon_url: w.hostAvatar || undefined }
+    };
+  }
+
+  async function runHostWar(i) {
+    const u = userOf(i);
+    const team1 = digits(opt(i, "team1")), team2 = digits(opt(i, "team2"));
+    const map = String(opt(i, "map") || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const clipping = String(opt(i, "clipping") || "");
+    const startsAt = parseWhen(opt(i, "timestamp"));
+    const chId = cfg.WAR_CHANNEL;
+    if (!chId) return followup(i, { content: "No war channel is set." });
+    if (!team1 || !team2) return followup(i, { content: "Pick the role for each team." });
+    if (team1 === team2) return followup(i, { content: "Team 1 and Team 2 can't be the same role." });
+    if (!map) return followup(i, { content: "Type the postal for the map." });
+    if (!CLIPPING[clipping]) return followup(i, { content: "Pick a clipping method." });
+    if (!startsAt) return followup(i, { content: "I couldn't read that timestamp. Make one at hammertime.cyou, pick the date and time, and paste the result, like `<t:1796000000:F>`." });
+    const now = Date.now();
+    if (startsAt <= now) return followup(i, { content: "That time is in the past. Check the timestamp." });
+    if (startsAt > now + 366 * 86400000) return followup(i, { content: "That's more than a year away. Check the timestamp." });
+    const r1 = rosters().team1, r2 = rosters().team2;
+    const missing = [!r1 && "Team 1", !r2 && "Team 2"].filter(Boolean);
+    if (missing.length) return followup(i, { content: "Set the roster for " + missing.join(" and ") + " first with `/roster`." });
+    if (r1.size !== r2.size) return followup(i, { content: "The rosters don't match: Team 1 is " + r1.size + " and Team 2 is " + r2.size + ". Set one again with `/roster` so both use the same size." });
+
+    const avatar = u.avatar ? "https://cdn.discordapp.com/avatars/" + u.id + "/" + u.avatar + ".png?size=64" : "";
+    const dd = db(); dd.warSeq = (Number(dd.warSeq) || 0) + 1;
+    const w = { n: dd.warSeq, id: crypto.randomBytes(4).toString("hex"), team1, team2, map, clipping, size: r1.size, startsAt, roster1: r1, roster2: r2, hostId: String(u.id), hostName: displayName(u, i.member), hostAvatar: avatar, at: now, reminded: startsAt - now <= 5 * 60000, score: null };
+    // only the two team roles are pinged, never @everyone or @here
+    const r = await postMessage(chId, { content: "<@&" + team1 + "> <@&" + team2 + ">", allowed_mentions: { parse: [], roles: [team1, team2] }, embeds: [warEmbed(w)] });
+    if (!r.ok || !r.body || !r.body.id) return followup(i, { content: "I couldn't post in <#" + chId + ">: " + errText(r) + ". I need View Channel, Send Messages and Embed Links there." });
+    w.messageId = r.body.id; w.channelId = chId;
+    const d = db(); d.wars = Array.isArray(d.wars) ? d.wars : []; d.wars.push(w); if (d.wars.length > 100) d.wars.shift();
+    delete rosters().team1; delete rosters().team2;   // the next war starts with fresh rosters
+    ctx.save();
+    {
+      await warLog({ title: "War hosted",
+        fields: [{ name: "War", value: "#" + w.n, inline: true }, { name: "Host", value: "<@" + u.id + ">", inline: true }, { name: "Teams", value: "<@&" + team1 + "> vs <@&" + team2 + ">", inline: true }, { name: "Format", value: w.size, inline: true },
+          { name: "Map", value: map, inline: true }, { name: "Starts", value: ts(startsAt, "F"), inline: true },
+          { name: "Message", value: "https://discord.com/channels/" + cfg.GUILD_ID + "/" + chId + "/" + w.messageId }],
+        footer: { text: "/host war" } });
+    }
+    await followup(i, { content: "War #" + w.n + " posted in <#" + chId + ">." + (w.reminded ? " It starts in under 5 minutes, so there won't be a separate reminder." : " Both teams get a reminder " + ts(startsAt - 5 * 60000, "R") + ".") + " The rosters were cleared, so set them again with `/roster` for the next war." });
+  }
+
+  /* ---------- war log, results, leaderboard, requests ---------- */
+  function warLog(embed, channel) {
+    const ch = channel || cfg.WAR_LOG;
+    if (!enabled || !ch) return Promise.resolve();
+    return postMessage(ch, { allowed_mentions: { parse: [] }, embeds: [Object.assign({ color: 0x6b7280, timestamp: new Date().toISOString() }, embed)] }).catch(() => {});
+  }
+  const wars = () => { const d = db(); d.wars = Array.isArray(d.wars) ? d.wars : []; return d.wars; };
+  const warByNumber = (n) => wars().find((w) => w.n === n);
+  const canManageWars = async (i) => isStaff(i) || (await canHost(i)).ok;
+
+  async function sendWarReminder(w) {
+    const ch = w.channelId || cfg.WAR_CHANNEL;
+    const link = "https://discord.com/channels/" + cfg.GUILD_ID + "/" + cfg.WAR_VC;
+    const r = await postMessage(ch, {
+      content: "<@&" + w.team1 + "> <@&" + w.team2 + ">\n⏰ **The war starts in 5 minutes!**\n\nJoin <#" + cfg.WAR_VC + "> now with your name set as **gang name | name**.",
+      allowed_mentions: { parse: [], roles: [w.team1, w.team2] },
+      message_reference: w.messageId ? { message_id: w.messageId, fail_if_not_exists: false } : undefined,
+      components: [{ type: 1, components: [{ type: 2, style: 5, label: "Join the VC", emoji: { name: "🔊" }, url: link }] }]
+    });
+    await warLog({ title: "War reminder sent", fields: [{ name: "War", value: "#" + w.n, inline: true }, { name: "Teams", value: "<@&" + w.team1 + "> vs <@&" + w.team2 + ">", inline: true }, { name: "Posted", value: r.ok ? "Yes" : "Failed: " + errText(r), inline: true }] });
+  }
+
+  function standings() {
+    const t = {};
+    wars().forEach((w) => {
+      if (!w.score) return;
+      const win = w.score.winner === "team1" ? w.team1 : w.team2, lose = w.score.winner === "team1" ? w.team2 : w.team1;
+      (t[win] = t[win] || { id: win, w: 0, l: 0 }).w++;
+      (t[lose] = t[lose] || { id: lose, w: 0, l: 0 }).l++;
+    });
+    return Object.values(t).sort((a, c) => c.w - a.w || a.l - c.l);
+  }
+  let boardBusy = false, boardAgain = false;
+  async function refreshWarBoard() {
+    if (!enabled || !cfg.WAR_BOARD) return;
+    if (boardBusy) { boardAgain = true; return; }
+    boardBusy = true;
+    try {
+      do {
+        boardAgain = false;
+        const rows = standings().slice(0, 15);
+        const medal = ["🥇", "🥈", "🥉"];
+        const desc = rows.length
+          ? rows.map((r, n) => (medal[n] || "**" + (n + 1) + ".**") + " <@&" + r.id + ">\n-# " + r.w + (r.w === 1 ? " win" : " wins") + " • " + r.l + (r.l === 1 ? " loss" : " losses")).join("\n\n")
+          : "No wars have been scored yet.";
+        const payload = { embeds: [{ color: 0xf59e0b, title: "🏆 War Leaderboard", description: "Ranked by wins.\n\n" + desc, footer: { text: "Updated after every /score" }, timestamp: new Date().toISOString() }], allowed_mentions: { parse: [] } };
+        const s = settings();
+        let ok = false;
+        if (s.warBoardMessageId && s.warBoardChannel === cfg.WAR_BOARD) ok = (await rest("PATCH", "/channels/" + cfg.WAR_BOARD + "/messages/" + s.warBoardMessageId, payload)).ok;
+        if (!ok) {
+          const r = await postMessage(cfg.WAR_BOARD, payload);
+          if (r.ok && r.body && r.body.id) { s.warBoardMessageId = r.body.id; s.warBoardChannel = cfg.WAR_BOARD; ctx.save(); }
+        }
+      } while (boardAgain);
+    } finally { boardBusy = false; }
+  }
+
+  function resultEmbed(w) {
+    const s = w.score, win = s.winner === "team1" ? w.team1 : w.team2;
+    return {
+      color: 0xf59e0b, title: "🏆 War Result", description: "# <@&" + win + "> won",
+      fields: [
+        { name: "Final score", value: "<@&" + w.team1 + ">  **" + s.s1 + "**  -  **" + s.s2 + "**  <@&" + w.team2 + ">" },
+        { name: "Format", value: w.size, inline: true }, { name: "Map", value: w.map, inline: true }, { name: "Host", value: "<@" + w.hostId + ">", inline: true }
+      ],
+      footer: { text: "Scored by " + s.byName + "  •  War #" + w.n }, timestamp: new Date(s.at).toISOString()
+    };
+  }
+
+  async function runScore(i) {
+    const s1 = Number(opt(i, "team1score")), s2 = Number(opt(i, "team2score")), winner = String(opt(i, "winner") || "");
+    if (!Number.isInteger(s1) || !Number.isInteger(s2) || (winner !== "team1" && winner !== "team2")) return followup(i, { content: "Enter both scores and pick the winner." });
+    if (s1 === s2) return followup(i, { content: "The scores are tied. A war needs a winner, so check the scores." });
+    if ((winner === "team1") !== (s1 > s2)) return followup(i, { content: "Team " + (winner === "team1" ? 1 : 2) + " is the winner but has the lower score. Check the scores." });
+    const asked = opt(i, "war");
+    let w = asked ? warByNumber(Number(asked)) : wars().filter((x) => !x.score).sort((a, c) => c.n - a.n)[0];
+    if (!w) return followup(i, { content: asked ? "I can't find war #" + asked + "." : "There's no war waiting for a score. Host one with `/host war` first." });
+    if (w.score) return followup(i, { content: "War #" + w.n + " already has a score. Use `/remove score` first if it was wrong." });
+    if (!cfg.WAR_RESULT) return followup(i, { content: "No results channel is set." });
+    const u = userOf(i);
+    w.score = { s1, s2, winner, by: String(u.id), byName: displayName(u, i.member), at: Date.now() };
+    const r = await postMessage(cfg.WAR_RESULT, { allowed_mentions: { parse: [] }, embeds: [resultEmbed(w)] });
+    if (!r.ok) { w.score = null; return followup(i, { content: "I couldn't post the result in <#" + cfg.WAR_RESULT + ">: " + errText(r) + ". I need View Channel, Send Messages and Embed Links there." }); }
+    w.score.messageId = r.body.id; w.score.channelId = cfg.WAR_RESULT;
+    ctx.save();
+    await refreshWarBoard();
+    await warLog({ title: "War scored", fields: [{ name: "War", value: "#" + w.n, inline: true }, { name: "Winner", value: "<@&" + (winner === "team1" ? w.team1 : w.team2) + ">", inline: true }, { name: "Score", value: s1 + " - " + s2, inline: true }, { name: "Scored by", value: "<@" + u.id + ">", inline: true }, { name: "Result", value: "https://discord.com/channels/" + cfg.GUILD_ID + "/" + cfg.WAR_RESULT + "/" + r.body.id }], footer: { text: "/score" } });
+    await followup(i, { content: "War #" + w.n + " scored. The result is posted in <#" + cfg.WAR_RESULT + "> and the leaderboard is updated." });
+  }
+
+  async function runRemoveScore(i) {
+    const n = Number(opt(i, "war"));
+    const w = warByNumber(n);
+    if (!w) return followup(i, { content: "I can't find war #" + n + "." });
+    if (!w.score) return followup(i, { content: "War #" + n + " has no score to remove." });
+    const old = w.score, u = userOf(i);
+    w.score = null; ctx.save();
+    if (old.messageId) {
+      await rest("PATCH", "/channels/" + old.channelId + "/messages/" + old.messageId, { embeds: [{ color: 0x6b7280, title: "🗑️ War result removed", description: "The result for **War #" + w.n + "** was removed by " + displayName(u, i.member) + ". The win no longer counts.", footer: { text: "War #" + w.n } }], allowed_mentions: { parse: [] } });
+    }
+    await refreshWarBoard();
+    await warLog({ title: "Score removed", fields: [{ name: "War", value: "#" + w.n, inline: true }, { name: "Removed score", value: old.s1 + " - " + old.s2, inline: true }, { name: "Removed by", value: "<@" + u.id + ">", inline: true }, { name: "Win taken from", value: "<@&" + (old.winner === "team1" ? w.team1 : w.team2) + ">" }], footer: { text: "/remove score" } });
+    await followup(i, { content: "Removed the result for war #" + w.n + " and updated the leaderboard." });
+  }
+
+  /* war requests: one gang asks another, the other gang accepts or declines */
+  const warRequests = () => { const d = db(); d.warRequests = Array.isArray(d.warRequests) ? d.warRequests : []; return d.warRequests; };
+  const REQ_STATUS = { pending: ["⏳ Waiting for an answer", 0xf59e0b], accepted: ["✅ Accepted", 0x22c55e], declined: ["❌ Declined", 0xef4444] };
+  function requestEmbed(r) {
+    const st = REQ_STATUS[r.status];
+    return {
+      color: st[1], title: "⚔️ War Request", description: "# <@&" + r.fromRole + "> vs <@&" + r.toRole + ">",
+      fields: [
+        { name: "Requested by", value: "<@" + r.byId + ">", inline: true },
+        { name: "When", value: r.when, inline: true },
+        { name: "Status", value: st[0] + (r.resolvedBy ? " by <@" + r.resolvedBy + ">" : ""), inline: true }
+      ],
+      footer: { text: r.status === "pending" ? "Only members of the other gang can answer this" : "Request closed" }, timestamp: new Date(r.at).toISOString()
+    };
+  }
+  const requestButtons = (r) => (r.status === "pending" ? [{ type: 1, components: [
+    { type: 2, style: 3, label: "Accept war", emoji: { name: "✅" }, custom_id: "wr:accept:" + r.id },
+    { type: 2, style: 4, label: "Decline", emoji: { name: "❌" }, custom_id: "wr:decline:" + r.id }
+  ] }] : []);
+
+  async function runRequestWar(i) {
+    const from = digits(opt(i, "yourgang")), to = digits(opt(i, "theirgang"));
+    const when = String(opt(i, "when") || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!from || !to) return followup(i, { content: "Mention both gangs." });
+    if (from === to) return followup(i, { content: "You can't request a war against your own gang." });
+    if (!when) return followup(i, { content: "Say when, for example 02/12/26." });
+    if (!cfg.WAR_REQUEST_CHANNEL) return followup(i, { content: "No war request channel is set." });
+    if (warRequests().some((x) => x.status === "pending" && x.fromRole === from && x.toRole === to)) return followup(i, { content: "You already have a pending request to that gang." });
+    const u = userOf(i);
+    const r = { id: crypto.randomBytes(4).toString("hex"), fromRole: from, toRole: to, when, byId: String(u.id), byName: displayName(u, i.member), status: "pending", at: Date.now(), resolvedBy: "", messageId: "" };
+    const m = await postMessage(cfg.WAR_REQUEST_CHANNEL, { content: "<@&" + to + ">", allowed_mentions: { parse: [], roles: [to] }, embeds: [requestEmbed(r)], components: requestButtons(r) });
+    if (!m.ok || !m.body || !m.body.id) return followup(i, { content: "I couldn't post the request: " + errText(m) + ". I need View Channel, Send Messages and Embed Links in <#" + cfg.WAR_REQUEST_CHANNEL + ">." });
+    r.messageId = m.body.id;
+    warRequests().push(r); if (warRequests().length > 200) warRequests().shift();
+    ctx.save();
+    await warLog({ title: "War request submitted", description: "<@" + u.id + "> asked <@&" + to + "> for a war on **" + when + "** as <@&" + from + ">." }, cfg.WAR_REQUEST_CHANNEL);
+    await warLog({ title: "War request submitted", fields: [{ name: "From", value: "<@&" + from + ">", inline: true }, { name: "To", value: "<@&" + to + ">", inline: true }, { name: "When", value: when, inline: true }, { name: "By", value: "<@" + u.id + ">", inline: true }] });
+    await followup(i, { content: "Your war request was sent to <#" + cfg.WAR_REQUEST_CHANNEL + ">. <@&" + to + "> can accept or decline it." });
+  }
+
+  async function warRequestButton(i) {
+    const [, act, id] = String(i.data.custom_id).split(":");
+    const r = warRequests().find((x) => x.id === id);
+    const u = userOf(i);
+    if (!r) return say("This request isn't available anymore.");
+    if (act === "done") {
+      if (!(await canManageWars(i))) return say("Only gang coordinators and hosts can mark this done.");
+      r.scheduled = true; ctx.save();
+      await warLog({ title: "War marked done on the to-do list", description: "<@&" + r.fromRole + "> vs <@&" + r.toRole + "> was marked done by <@" + u.id + ">." });
+      return { type: 7, data: { embeds: [{ color: 0x22c55e, title: "✅ War scheduled", description: "## ~~<@&" + r.fromRole + "> vs <@&" + r.toRole + ">~~", fields: [{ name: "When", value: r.when, inline: true }, { name: "Done by", value: "<@" + u.id + ">", inline: true }] }], components: [], allowed_mentions: { parse: [] } } };
+    }
+    if (r.status !== "pending") return say("This request was already " + r.status + ".");
+    if (!(isAdmin(i) || hasRole(i.member, [r.toRole]))) return say("Only members of <@&" + r.toRole + "> can answer this request.");
+    r.status = act === "accept" ? "accepted" : "declined"; r.resolvedBy = String(u.id); r.resolvedAt = Date.now();
+    ctx.save();
+    await postMessage(cfg.WAR_REQUEST_CHANNEL, { content: "<@" + r.byId + "> your war request to <@&" + r.toRole + "> was **" + r.status + "** by <@" + u.id + ">.", allowed_mentions: { parse: [], users: [r.byId] }, message_reference: r.messageId ? { message_id: r.messageId, fail_if_not_exists: false } : undefined });
+    await warLog({ title: "War request " + r.status, description: "<@&" + r.toRole + "> " + r.status + " the war request from <@&" + r.fromRole + "> (" + r.when + "). Answered by <@" + u.id + ">." }, cfg.WAR_REQUEST_CHANNEL);
+    await warLog({ title: "War request " + r.status, fields: [{ name: "From", value: "<@&" + r.fromRole + ">", inline: true }, { name: "To", value: "<@&" + r.toRole + ">", inline: true }, { name: "When", value: r.when, inline: true }, { name: "Answered by", value: "<@" + u.id + ">", inline: true }] });
+    if (r.status === "accepted" && cfg.WAR_TODO_CHANNEL) {
+      const t = await postMessage(cfg.WAR_TODO_CHANNEL, { allowed_mentions: { parse: [] }, embeds: [{ color: 0xf59e0b, title: "📋 War to schedule", description: "## <@&" + r.fromRole + "> vs <@&" + r.toRole + ">",
+        fields: [{ name: "When", value: r.when, inline: true }, { name: "Requested by", value: "<@" + r.byId + ">", inline: true }, { name: "Accepted by", value: "<@" + u.id + ">", inline: true }],
+        footer: { text: "Press Done once the war is scheduled" }, timestamp: new Date().toISOString() }],
+        components: [{ type: 1, components: [{ type: 2, style: 3, label: "Done", emoji: { name: "✅" }, custom_id: "wr:done:" + r.id }] }] });
+      if (t.ok && t.body) { r.todoMessageId = t.body.id; ctx.save(); }
+    }
+    return { type: 7, data: { embeds: [requestEmbed(r)], components: [], allowed_mentions: { parse: [] } } };
   }
 
   /* ---------- custom embeds ---------- */
@@ -1164,6 +1507,17 @@ module.exports = function createBot(ctx) {
         }
       }
 
+      // wars: both teams are pinged 5 minutes before the start
+      {
+        let wChanged = false;
+        for (const w of wars()) {
+          if (w.reminded || w.startsAt - 5 * 60000 > now) continue;
+          w.reminded = true; wChanged = true;
+          if (w.startsAt > now - 60000) await sendWarReminder(w).catch((err) => console.error("war reminder:", err.message));
+        }
+        if (wChanged) ctx.save();
+      }
+
       // events: one @here and a DM to the host 5 minutes before the start
       {
         let evChanged = false;
@@ -1290,6 +1644,7 @@ module.exports = function createBot(ctx) {
     }
     registerCommands();
     refreshTodoList().catch((e) => console.error("todo list:", e.message));
+    refreshWarBoard().catch((e) => console.error("war board:", e.message));
     connectGateway();
     setInterval(tick, cfg.TICK_MS || 15000).unref();
   }
