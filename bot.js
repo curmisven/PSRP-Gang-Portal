@@ -231,11 +231,17 @@ module.exports = function createBot(ctx) {
       }]
     },
     {
-      name: "roster", description: "Set the roster for Team 1 or Team 2 before /host war", type: 1, dm_permission: false,
+      name: "roster", description: "Set or clear the rosters used by /host war", type: 1, dm_permission: false,
       options: [
-        { type: 3, name: "team", description: "Which team this roster is for", required: true, choices: [{ name: "Team 1", value: "team1" }, { name: "Team 2", value: "team2" }] },
-        { type: 3, name: "size", description: "How many players per team", required: true, choices: [{ name: "3v3", value: "3v3" }, { name: "4v4", value: "4v4" }, { name: "5v5", value: "5v5" }] },
-        { type: 3, name: "members", description: "Discord IDs of everyone attending for this team, separated by spaces", required: true, max_length: 600 }
+        {
+          type: 1, name: "add", description: "Set a gang's roster for the next war",
+          options: [
+            { type: 3, name: "gang", description: "The gang name", required: true, max_length: 40 },
+            { type: 3, name: "size", description: "How many players per team", required: true, choices: [{ name: "3v3", value: "3v3" }, { name: "4v4", value: "4v4" }, { name: "5v5", value: "5v5" }] },
+            { type: 3, name: "members", description: "Discord user IDs of everyone attending, separated by spaces", required: true, max_length: 600 }
+          ]
+        },
+        { type: 1, name: "del", description: "Delete every roster and every user ID in them" }
       ]
     },
     {
@@ -323,7 +329,7 @@ module.exports = function createBot(ctx) {
       "`/userinfo` Show your gang, rank and hours (staff can look up anyone)",
       "`/sticky set` and `/sticky remove` Keep a message at the bottom of a channel (staff)",
       "`/host event` Announce an event with a join button and a reminder 5 minutes before (hosts)",
-      "`/roster` then `/host war` Set Team 1 and Team 2 rosters, then announce the war (hosts)",
+      "`/roster add`, `/roster del`, then `/host war` Set each gang's roster (or clear them), then announce the war (hosts)",
       "`/score` and `/remove score` Post a war result and update the leaderboard, or take a result off (hosts)",
       "`/request war` Ask another gang for a war, they can accept or decline",
       "`/lockchannel` and `/unlockchannel` Stop or allow members sending messages in a channel (staff)",
@@ -553,15 +559,15 @@ module.exports = function createBot(ctx) {
           if (!isStaff(i)) return send(say("Only gang coordinators can lock channels."));
           send({ type: 5, data: { flags: EPHEMERAL } }); runLock(i, i.data.name === "lockchannel").catch((e) => { console.error("lock:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         case "host": {
-          const gate = await canHost(i);
+          const gate = await canHost(i, sub(i) === "war" ? cfg.WAR_HOST : cfg.EVENT_HOST);
           if (!gate.ok) return send(say(gate.msg));
           send({ type: 5, data: { flags: EPHEMERAL } });
           (sub(i) === "war" ? runHostWar(i) : runHostEvent(i)).catch((e) => { console.error("host:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         }
         case "score":
         case "remove": {
-          const gate = isStaff(i) ? { ok: true } : await canHost(i);
-          if (!gate.ok) return send(say("Only hosts and gang coordinators can do that."));
+          const gate = await canHost(i, cfg.WAR_HOST);
+          if (!gate.ok) return send(say(gate.msg));
           send({ type: 5, data: { flags: EPHEMERAL } });
           (i.data.name === "score" ? runScore(i) : runRemoveScore(i)).catch((e) => { console.error("war score:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         }
@@ -571,8 +577,8 @@ module.exports = function createBot(ctx) {
           runRequestWar(i).catch((e) => { console.error("request war:", e.message); followup(i, { content: "Something went wrong." }); }); return;
         }
         case "roster": {
-          const gate = isStaff(i) ? { ok: true } : await canHost(i);
-          if (!gate.ok) return send(say("Only hosts and gang coordinators can set a roster."));
+          const gate = await canHost(i, cfg.WAR_HOST);
+          if (!gate.ok) return send(say(gate.msg));
           return send(cmdRoster(i));
         }
         case "createembed":
@@ -762,11 +768,12 @@ module.exports = function createBot(ctx) {
   /* ---------- hosted events ---------- */
   // /host is limited to one ID. It works whether that ID is a role (only people with the role can host)
   // or a channel (the command only works inside that channel). The portal admin can always host.
-  let hostGate = { at: 0, kind: "" };
-  async function canHost(i) {
+  const hostGates = {};
+  async function canHost(i, which) {
     if (isAdmin(i)) return { ok: true };
-    const id = cfg.EVENT_HOST;
+    const id = which || cfg.EVENT_HOST;
     if (!id) return { ok: false, msg: "Hosting isn't set up yet." };
+    let hostGate = hostGates[id] || { at: 0, kind: "" };
     if (!hostGate.kind || Date.now() - hostGate.at > 10 * 60000) {
       let kind = "role";
       const roles = await rest("GET", "/guilds/" + cfg.GUILD_ID + "/roles");
@@ -774,7 +781,7 @@ module.exports = function createBot(ctx) {
         const ch = await rest("GET", "/channels/" + id);
         if (ch.ok) kind = "channel";
       }
-      hostGate = { at: Date.now(), kind };
+      hostGate = hostGates[id] = { at: Date.now(), kind };
     }
     if (hostGate.kind === "channel") return String(i.channel_id) === id ? { ok: true } : { ok: false, msg: "You can only use this in <#" + id + ">." };
     return hasRole(i.member, [id]) ? { ok: true } : { ok: false, msg: "Only <@&" + id + "> members can host." };
@@ -897,24 +904,46 @@ module.exports = function createBot(ctx) {
   const rosterLines = (r) => r.ids.map((id, n) => (n + 1) + ". <@" + id + ">").join("\n");
 
   function cmdRoster(i) {
-    const team = String(opt(i, "team") || ""), size = String(opt(i, "size") || "");
-    if (!WAR_TEAMS[team] || !WAR_SIZES[size]) return say("Pick a team and a size.");
+    if (sub(i) === "del") {
+      const n = Object.keys(rosters()).length;
+      settings().rosters = {}; ctx.save();
+      botLog({ title: "Rosters deleted", description: "<@" + userOf(i).id + "> cleared " + n + " roster" + (n === 1 ? "" : "s") + ".", footer: { text: "/roster del" } });
+      return say(n ? "Deleted " + n + " roster" + (n === 1 ? "" : "s") + " and every user ID in " + (n === 1 ? "it" : "them") + "." : "There were no rosters to delete.");
+    }
+    const gang = String(opt(i, "gang") || "").replace(/\s+/g, " ").trim().slice(0, 40), size = String(opt(i, "size") || "");
+    if (!gang) return say("Type the gang name.");
+    if (!WAR_SIZES[size]) return say("Pick a size.");
     const raw = String(opt(i, "members") || "");
     const ids = (raw.match(/\d{17,20}/g) || []).filter((v, n, arr) => arr.indexOf(v) === n);
     const leftover = raw.replace(/<@!?\d{17,20}>/g, " ").replace(/\d{17,20}/g, " ").replace(/[\s,;]+/g, "");
-    if (!ids.length) return say("Type the Discord IDs of everyone attending, separated by spaces. To copy an ID, turn on Developer Mode, then right click the member and choose Copy User ID.");
-    if (leftover) return say("I couldn't read part of that: `" + leftover.slice(0, 40) + "`. Use only Discord IDs, which are 17 to 20 digits each.");
+    if (!ids.length) return say("Type the Discord user IDs of everyone attending, separated by spaces. To copy an ID, turn on Developer Mode, then right click the member and choose Copy User ID.");
+    if (leftover) return say("I couldn't read part of that: `" + leftover.slice(0, 40) + "`. Use only Discord user IDs, which are 17 to 20 digits each.");
     const max = WAR_SIZES[size];
     if (ids.length > max) return say("That's " + ids.length + " people but a " + size + " only has " + max + " spots.");
-    rosters()[team] = { size, ids, by: String(userOf(i).id), at: Date.now() };
+    const key = gang.toLowerCase();
+    const all = rosters();
+    if (!all[key] && Object.keys(all).length >= 2) return say("There are already two rosters (" + Object.values(all).map((r) => "**" + r.gang + "**").join(" and ") + "). Use `/roster del` to clear them first, or add the same gang name again to replace its roster.");
+    all[key] = { gang, size, ids, by: String(userOf(i).id), at: Date.now() };
     ctx.save();
-    const other = rosters()[team === "team1" ? "team2" : "team1"];
-    return say("**" + WAR_TEAMS[team] + "** roster saved for **" + size + "** (" + ids.length + "/" + max + "):\n" + rosterLines(rosters()[team]) +
-      "\n\n" + (other ? "Both teams are set. Use `/host war` to announce it." : "Next set **" + WAR_TEAMS[team === "team1" ? "team2" : "team1"] + "** with `/roster`, then use `/host war`."));
+    const n = Object.keys(all).length;
+    return say("**" + gang + "** roster saved for **" + size + "** (" + ids.length + "/" + max + "):\n" + rosterLines(all[key]) +
+      "\n\n" + (n === 2 ? "Both gangs are set. Use `/host war` to announce it." : "Now add the other gang with `/roster add`, then use `/host war`."));
+  }
+
+  // match the two stored rosters to the two team roles by gang name, falling back to the order they were added
+  async function pickRosters(team1, team2) {
+    const list = Object.values(rosters()).sort((a, c) => a.at - c.at);
+    if (list.length < 2) return { error: "Set the roster for both gangs first with `/roster add`. Right now " + (list.length ? "only **" + list[0].gang + "** is set." : "no rosters are set.") };
+    const rr = await rest("GET", "/guilds/" + cfg.GUILD_ID + "/roles");
+    const nameOf = (id) => { const r = rr.ok && Array.isArray(rr.body) ? rr.body.find((x) => String(x.id) === id) : null; return r ? String(r.name).toLowerCase() : ""; };
+    const match = (id) => { const n = nameOf(id); return n ? list.find((r) => n.includes(r.gang.toLowerCase()) || r.gang.toLowerCase().includes(n)) : null; };
+    let a = match(team1), c = match(team2);
+    if (!a || !c || a === c) { a = list[0]; c = list[1]; }
+    return { r1: a, r2: c };
   }
 
   function warEmbed(w) {
-    const teamField = (n, role, r) => ({ name: "Team " + n + " (" + r.ids.length + "/" + WAR_SIZES[w.size] + ")", value: "<@&" + role + ">\n" + rosterLines(r), inline: true });
+    const teamField = (n, role, r) => ({ name: r.gang + " (" + r.ids.length + "/" + WAR_SIZES[w.size] + ")", value: "<@&" + role + ">\n" + rosterLines(r), inline: true });
     return {
       color: 0xef4444,
       title: "⚔️ Gang War",
@@ -947,10 +976,10 @@ module.exports = function createBot(ctx) {
     const now = Date.now();
     if (startsAt <= now) return followup(i, { content: "That time is in the past. Check the timestamp." });
     if (startsAt > now + 366 * 86400000) return followup(i, { content: "That's more than a year away. Check the timestamp." });
-    const r1 = rosters().team1, r2 = rosters().team2;
-    const missing = [!r1 && "Team 1", !r2 && "Team 2"].filter(Boolean);
-    if (missing.length) return followup(i, { content: "Set the roster for " + missing.join(" and ") + " first with `/roster`." });
-    if (r1.size !== r2.size) return followup(i, { content: "The rosters don't match: Team 1 is " + r1.size + " and Team 2 is " + r2.size + ". Set one again with `/roster` so both use the same size." });
+    const pk = await pickRosters(team1, team2);
+    if (pk.error) return followup(i, { content: pk.error });
+    const r1 = pk.r1, r2 = pk.r2;
+    if (r1.size !== r2.size) return followup(i, { content: "The rosters don't match: " + r1.gang + " is " + r1.size + " and " + r2.gang + " is " + r2.size + ". Add one again with `/roster add` so both use the same size." });
 
     const avatar = u.avatar ? "https://cdn.discordapp.com/avatars/" + u.id + "/" + u.avatar + ".png?size=64" : "";
     const dd = db(); dd.warSeq = (Number(dd.warSeq) || 0) + 1;
@@ -960,7 +989,7 @@ module.exports = function createBot(ctx) {
     if (!r.ok || !r.body || !r.body.id) return followup(i, { content: "I couldn't post in <#" + chId + ">: " + errText(r) + ". I need View Channel, Send Messages and Embed Links there." });
     w.messageId = r.body.id; w.channelId = chId;
     const d = db(); d.wars = Array.isArray(d.wars) ? d.wars : []; d.wars.push(w); if (d.wars.length > 100) d.wars.shift();
-    delete rosters().team1; delete rosters().team2;   // the next war starts with fresh rosters
+    settings().rosters = {};   // the next war starts with fresh rosters
     ctx.save();
     {
       await warLog({ title: "War hosted",
@@ -969,7 +998,7 @@ module.exports = function createBot(ctx) {
           { name: "Message", value: "https://discord.com/channels/" + cfg.GUILD_ID + "/" + chId + "/" + w.messageId }],
         footer: { text: "/host war" } });
     }
-    await followup(i, { content: "War #" + w.n + " posted in <#" + chId + ">." + (w.reminded ? " It starts in under 5 minutes, so there won't be a separate reminder." : " Both teams get a reminder " + ts(startsAt - 5 * 60000, "R") + ".") + " The rosters were cleared, so set them again with `/roster` for the next war." });
+    await followup(i, { content: "War #" + w.n + " posted in <#" + chId + ">." + (w.reminded ? " It starts in under 5 minutes, so there won't be a separate reminder." : " Both teams get a reminder " + ts(startsAt - 5 * 60000, "R") + ".") + " The rosters were cleared, so add them again with `/roster add` for the next war." });
   }
 
   /* ---------- war log, results, leaderboard, requests ---------- */
@@ -980,7 +1009,7 @@ module.exports = function createBot(ctx) {
   }
   const wars = () => { const d = db(); d.wars = Array.isArray(d.wars) ? d.wars : []; return d.wars; };
   const warByNumber = (n) => wars().find((w) => w.n === n);
-  const canManageWars = async (i) => isStaff(i) || (await canHost(i)).ok;
+  const canManageWars = async (i) => isStaff(i) || (await canHost(i, cfg.WAR_HOST)).ok;
 
   async function sendWarReminder(w) {
     const ch = w.channelId || cfg.WAR_CHANNEL;
